@@ -97,14 +97,14 @@ Experience is a technique too. Error guessing is structured suspicion:
 empty fields, nulls, duplicate submissions, idempotency keys reused
 with different amounts, lowercase IBAN country codes (another defect
 from this repo's sample data), amounts with three decimal places,
-names with characters the message charset can't carry.
+names with characters the message character set can't carry.
 
-Exploratory testing gives that suspicion a charter and a timebox
+Exploratory testing gives that suspicion a charter and a time box
 instead of a script:
 
 > **Charter:** Explore duplicate-submission behaviour around the
 > idempotency key, with network retries and double-clicks, to discover
-> whether a payment can ever execute twice. **Timebox:** 45 minutes.
+> whether a payment can ever execute twice. **Time box:** 45 minutes.
 > **Notes:** record every attempt, timestamp, and the correlation ID
 > from the audit log.
 
@@ -167,8 +167,8 @@ you test, and what else do you ask?
 <summary>Answer</summary>
 
 `15:59:59`, `16:00:00`, `16:00:01` — and then the questions: whose
-clock (channel, gateway, core banking)? Which timezone, and what
-happens on daylight-saving change days? Is the timestamp submission
+clock (channel, gateway, core banking)? Which time zone, and what
+happens on clock-change days? Is the timestamp submission
 time or validation-completion time? What does the customer see for a
 16:00:01 submission — rejection, or next-day execution with a clear
 message? The boundary values find the defect; the questions find the

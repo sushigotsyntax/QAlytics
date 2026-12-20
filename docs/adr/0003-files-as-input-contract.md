@@ -12,7 +12,7 @@ and would tie a portfolio tool to systems the reader cannot inspect.
 ## Decision
 
 The input contract is files that every toolchain can already produce:
-JUnit XML for test runs (the de-facto interchange format emitted by
+JUnit XML for test runs (the de facto interchange format emitted by
 pytest, JUnit, NUnit, Go, Rust and most CI systems), and two small,
 documented CSV formats for defects and requirements traceability. One
 JUnit file is one run; run order is the order files are supplied.

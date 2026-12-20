@@ -7,7 +7,7 @@ developer reproduces it without messaging you.
 ---
 
 **Title:** [Symptom + context, searchable.
-e.g. "Instant payment timeout not surfaced to channel; payment stuck in `pending`"]
+e.g. "Instant payment gateway timeout not surfaced to channel; payment stuck in `pending`"]
 **Severity:** [critical/high/medium/low — technical impact, with one-line justification]
 **Priority:** [proposed urgency, with reason — frequency, workaround, deadline]
 **Requirement violated:** [REQ-… / story link]
@@ -16,9 +16,9 @@ e.g. "Instant payment timeout not surfaced to channel; payment stuck in `pending
 ## Environment
 
 - Build/version: [exact build]
-- Environment: [test env / staging / production]
+- Environment: [test environment / staging / production]
 - Configuration/flags: [anything non-default]
-- Date/time + timezone: [with correlation ID if available]
+- Date/time + time zone: [with correlation ID if available]
 
 ## Preconditions and test data
 

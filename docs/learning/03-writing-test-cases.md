@@ -61,7 +61,7 @@ format-valid but checksum-invalid isolates one rule — that's
 equivalence partitioning from [chapter 02](02-test-design-techniques.md)
 doing quiet work.
 
-## Preconditions, data, and expected results — the usual failure points
+## Preconditions, data and expected results — the usual failure points
 
 - **Preconditions are part of the test.** "Account has sufficient
   funds" is not a precondition; "debtor balance €1,000.00, no pending
@@ -98,7 +98,7 @@ confirmation-tested by re-running exactly that case.
 
 ## Fully worked example (from this repo's sample data)
 
-The demo evidence in `examples/sample-data/` includes requirement
+The demo evidence includes requirement
 **REQ-PAY-003 — pacs.008 message validation**, covered by two tests,
 one of which is
 `payments.iso20022.Pacs008ValidationTest::pacs008_missing_creditor_iban_rejected`.
@@ -158,7 +158,7 @@ should be processed quickly and the user informed."
 <summary>Answer</summary>
 
 Split it into observable claims with numbers from the requirement,
-e.g.: "Payment status reaches `executed` within the instant-payment
+for example: "Payment status reaches `executed` within the instant-payment
 time budget stated in the requirement; the channel shows the final
 status and the end-to-end ID; a debit notification is emitted for the
 debtor account." If the requirement doesn't state a time budget,

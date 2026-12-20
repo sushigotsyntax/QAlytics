@@ -26,14 +26,14 @@ Closed`, with `Reopened` when verification fails. Two tester habits
 make workflows work: only move an issue when the state is *true*
 ("Resolved" means a fix exists in a named build, not "someone looked
 at it"), and always comment *why* on transitions — especially
-reopens, with the build and evidence.
+reopenings, with the build and evidence.
 
 ## Writing a bug report that gets fixed
 
 A developer reading your bug should be able to reproduce it without
 messaging you. The anatomy:
 
-- **Title:** symptom + context, searchable. "Instant payment timeout
+- **Title:** symptom + context, searchable. "Instant payment gateway timeout
   not surfaced to channel; payment stuck in `pending`" beats
   "Payment issue". (That title is `DEF-101` in this repo's sample
   data, and it works because it names the failure and the visible
@@ -84,7 +84,7 @@ Links are traceability inside Jira:
   report as the survivor.
 
 With links, questions like "which requirements have open defects?"
-and "what do we retest for this fix?" become queries. Without them,
+and "what do we re-test for this fix?" become queries. Without them,
 they're meetings. This repo's tool consumes the same idea as CSVs:
 defects carry a `requirement_id`, traceability maps requirements to
 tests — Jira links are where that data is born.

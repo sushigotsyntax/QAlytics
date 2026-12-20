@@ -4,8 +4,8 @@ Everything in these notes converges here: given a pile of test
 results, defects and traceability, what can you honestly claim — and
 should this release go out? This chapter uses the tool in this
 repository and its synthetic demo data. Run the demo first (see the
-[main README](../../README.md#quickstart)); you should get a
-**CONDITIONAL** verdict, latest run 21 passed / 2 failed / 0 error /
+[main README](../../README.md)); you should get a
+**CONDITIONAL** verdict, latest run 21 passed / 2 failed / 0 errors /
 1 skipped, pass rate **91.3%**.
 
 ## Pass-rate traps
@@ -56,8 +56,8 @@ Why flaky tests are worse than failing tests:
   gate still counting it — that's management.
 
 Note the definition matters here too: this tool calls a test flaky
-only if it passed in one run and failed/errored in a *different* run.
-Always-failing is broken, not flaky — the demo's instant-payment
+only if it passed in one run and failed or hit an error in a
+*different* run. A test that always fails is broken, not flaky — the demo's instant-payment
 timeout test fails consistently, which is honest, actionable
 evidence.
 
@@ -82,8 +82,8 @@ failure with an open high-severity defect" invites a decision.
 
 ## Reading a gate verdict
 
-The gate evaluates eight rules (pass rate, open criticals, open
-highs, requirement coverage, flaky count, skipped ratio, trend drop,
+The gate evaluates eight rules (pass rate, open critical defects,
+open high-severity defects, requirement coverage, flaky count, skipped ratio, trend drop,
 input quality) and reports each one's observed value, threshold and
 reason. Verdict logic: any fail → **NOT READY**; else any warn →
 **CONDITIONAL**; else **READY**. Missing defect or traceability
@@ -97,7 +97,7 @@ Reading the demo verdict like an analyst:
   failures are acceptable risks.
 - **G3 WARN** — 1 open high-severity defect (DEF-101, the instant
   payment timeout), within the tolerated maximum of 2, but requiring
-  explicit risk acceptance. Note G2 passes: no open criticals. The
+  explicit risk acceptance. Note G2 passes: no open critical defects. The
   severity split is doing real work here.
 - **G4 WARN** — coverage 83.3%, gaps named above.
 - **G5 WARN** — 2 flaky tests, at the tolerated maximum.

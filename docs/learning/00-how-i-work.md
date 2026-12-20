@@ -1,7 +1,7 @@
 # 00 — How I work
 
 Hi, I'm Manvi — Sushi, if we've met. I'm an analyst test engineer in
-banking and payments, ISTQB CTFL certified, and I spend my days in the
+banking and payments, ISTQB CTFL-certified, and I spend my days in the
 gap between what a requirement *says* and what a system *does*. This
 chapter is how my brain approaches that gap. Everything else in these
 notes — and the tool in this repository — is downstream of it.

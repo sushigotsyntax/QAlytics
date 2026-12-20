@@ -29,7 +29,7 @@ defend releasing on this?*
 > Naming note: QAlytics started as "QA analytics dashboard". The
 > dashboard view still exists (the HTML report), but a generic
 > dashboard is the wrong artefact on its own: the point is test
-> **evidence**, requirements **traceability**, and a release gate
+> **evidence**, requirements **traceability**, and a release-readiness gate
 > whose reasoning can be audited line by line — plus the learning
 > notes that explain how that evidence gets created in the first
 > place. The name stayed; the argument grew up.
@@ -129,7 +129,8 @@ without extension (suite names repeat across runs, so they are kept as
 metadata, along with the `testsuite` timestamp when present). Standard
 `testsuites`/`testsuite`/`testcase` structure; a test's identity is
 `classname::name`. `failure`/`error`/`skipped` child elements set the
-status (precedence error > failure > skipped); anything else passed.
+status (precedence error > failure > skipped); anything else counts
+as passed.
 
 Security: files over 10 MiB are rejected, and any document containing a
 `DOCTYPE` or `ENTITY` declaration is rejected before parsing (XXE /
@@ -153,7 +154,7 @@ requirement_id,requirement_title,test_id
 REQ-PAY-003,pacs.008 message validation,payments.iso20022.Pacs008ValidationTest::pacs008_message_validates_against_schema
 ```
 
-One row per requirement→test mapping. `test_id` should be the full
+One row per requirement → test mapping. `test_id` should be the full
 `classname::name`; a bare test name is accepted when it matches exactly
 one test in the latest run. `requirement_title` is optional.
 
@@ -195,7 +196,7 @@ this file is the bug.
 - **Missing ≠ zero.** If no defects/traceability file is supplied, those
   sections are `null` in JSON and the gate says the evidence is missing.
 
-## Release gate
+## Release-readiness gate
 
 | Rule | Check | Default thresholds |
 |---|---|---|

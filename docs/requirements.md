@@ -19,7 +19,7 @@ requirements in the demo data.
 | TEA-FR-06 | Report totals (passed/failed/error/skipped), pass rate with an explicit denominator, per-run trend, flaky tests across runs, slowest tests in the latest run, and failure clusters. |
 | TEA-FR-07 | Report defect counts by severity/status and the open critical/high counts. |
 | TEA-FR-08 | Report requirement coverage plus uncovered, failing-only and skipped-only requirements. |
-| TEA-FR-09 | Evaluate a configurable release gate producing READY / CONDITIONAL / NOT READY, with an explicit reason for every rule evaluated. |
+| TEA-FR-09 | Evaluate a configurable release-readiness gate producing READY / CONDITIONAL / NOT READY, with an explicit reason for every rule evaluated. |
 | TEA-FR-10 | Emit a machine-readable JSON summary with stable keys and a standalone HTML report with no external assets. |
 | TEA-FR-11 | Support CI use: exit non-zero on NOT READY when requested, with distinct exit codes for gate failure vs usage/IO/input errors. |
 | TEA-FR-12 | Ship synthetic sample evidence (banking/payments) demonstrating a non-trivial verdict, with the expected outcome documented and verified. |

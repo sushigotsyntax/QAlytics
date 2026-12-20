@@ -6,7 +6,7 @@ happened when only checking happened. Definitions here are aligned
 with ISTQB foundation concepts, in my own words, with payments
 examples throughout.
 
-## QA, QC, and testing are three different things
+## QA, QC and testing are three different things
 
 - **Quality assurance (QA)** is about the *process*: are we building
   the thing in a way that makes defects unlikely? Standards, reviews,
@@ -132,8 +132,8 @@ are involved:
   coverage at the agreed level, known risks documented and accepted
   by a named human.
 
-This repository's release gate is exit criteria made executable:
-pass-rate, open critical/high defects, requirement coverage, flaky
+This repository's release-readiness gate makes the exit criteria
+executable: pass rate, open critical/high defects, requirement coverage, flaky
 tests, skipped ratio — each rule reporting its reasoning instead of
 hiding inside a score. Chapter 06 walks through reading one.
 

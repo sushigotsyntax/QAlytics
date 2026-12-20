@@ -1,4 +1,4 @@
-# ADR-0002: Explainable release gate over a health score
+# ADR-0002: Explainable release-readiness gate over a health score
 
 Status: accepted (v1)
 

@@ -100,7 +100,7 @@ the shape:
 
 1. **Summary** — defect, impact, how it was detected.
 2. **Timeline** — introduction, escape, detection, with evidence.
-3. **Root cause(s)** — introduction cause and escape cause, stated
+3. **Root causes** — introduction cause and escape cause, stated
    about the system, not a person.
 4. **Contributing factors** — the fishbone leftovers that made it
    likelier or harder to see.
