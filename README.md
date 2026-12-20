@@ -1,4 +1,4 @@
-# test-evidence-analytics
+# QAlytics — QA analytics & test evidence
 
 Two halves, one argument: *test evidence should be readable,
 traceable, and honest about what it doesn't cover.*
@@ -26,14 +26,13 @@ analyst's ones: *which requirements have passing evidence in the
 latest run, which tests are flaky, what is still open, and can we
 defend releasing on this?*
 
-> Naming note: this project replaces an earlier unbuilt idea called
-> "QAlytics — QA analytics dashboard". The dashboard view still
-> exists (the HTML report), but it was renamed and reframed because a
-> generic dashboard is the wrong artefact on its own: the point is
-> test **evidence**, requirements **traceability**, and a release gate
-> whose reasoning can be audited line by line — plus, now, the
-> learning notes that explain how that evidence gets created in the
-> first place.
+> Naming note: QAlytics started as "QA analytics dashboard". The
+> dashboard view still exists (the HTML report), but a generic
+> dashboard is the wrong artefact on its own: the point is test
+> **evidence**, requirements **traceability**, and a release gate
+> whose reasoning can be audited line by line — plus the learning
+> notes that explain how that evidence gets created in the first
+> place. The name stayed; the argument grew up.
 
 ## Learning notes
 
