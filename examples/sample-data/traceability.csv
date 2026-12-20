@@ -1,0 +1,18 @@
+requirement_id,requirement_title,test_id
+REQ-PAY-001,SEPA credit transfer execution,payments.sepa.SepaCreditTransferTest::sepa_credit_transfer_happy_path
+REQ-PAY-002,SEPA cut-off time enforcement,payments.sepa.SepaCreditTransferTest::sepa_cutoff_time_rejects_late_submission
+REQ-PAY-003,pacs.008 message validation,payments.iso20022.Pacs008ValidationTest::pacs008_message_validates_against_schema
+REQ-PAY-003,pacs.008 message validation,payments.iso20022.Pacs008ValidationTest::pacs008_missing_creditor_iban_rejected
+REQ-PAY-004,IBAN validation,payments.validation.IbanValidationTest::iban_checksum_validation
+REQ-PAY-004,IBAN validation,payments.validation.IbanValidationTest::iban_country_length_validation
+REQ-PAY-005,SCA challenge and exemptions,payments.sca.ScaTest::sca_challenge_required_above_threshold
+REQ-PAY-005,SCA challenge and exemptions,payments.sca.ScaTest::sca_exemption_low_value
+REQ-PAY-006,Payment idempotency,payments.sepa.SepaCreditTransferTest::duplicate_payment_idempotency_key_returns_original
+REQ-PAY-007,Sanctions screening hold,payments.risk.ScreeningTest::sanctions_screening_places_payment_on_hold
+REQ-PAY-008,Instant payment timeout handling,payments.instant.InstantPaymentTest::instant_payment_timeout_handling
+REQ-PAY-009,FX conversion rounding,payments.fx.FxConversionTest::fx_rate_rounding_half_even
+REQ-PAY-009,FX conversion rounding,payments.fx.FxConversionTest::fx_rate_staleness_rejected
+REQ-PAY-010,Audit trail correlation IDs,payments.audit.AuditTrailTest::audit_log_contains_correlation_id
+REQ-PAY-011,Statement export,payments.iso20022.StatementParsingTest::camt053_statement_parsing
+REQ-PAY-011,Statement export,payments.iso20022.StatementParsingTest::statement_export_pagination
+REQ-PAY-012,camt.054 debit notification,payments.iso20022.StatementParsingTest::camt054_debit_notification_parsing

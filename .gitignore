@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# Generated reports (regenerate with the demo command in README)
+report.json
+report.html
+out/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

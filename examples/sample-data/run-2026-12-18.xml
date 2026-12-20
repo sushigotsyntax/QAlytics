@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="payments-regression" tests="20" failures="1" errors="0" skipped="1" timestamp="2026-12-18T09:14:00" time="19.28">
+    <testcase classname="payments.sepa.SepaCreditTransferTest" name="sepa_credit_transfer_happy_path" time="0.42" />
+    <testcase classname="payments.sepa.SepaCreditTransferTest" name="sepa_cutoff_time_rejects_late_submission" time="0.18" />
+    <testcase classname="payments.sepa.SepaCreditTransferTest" name="duplicate_payment_idempotency_key_returns_original" time="0.31" />
+    <testcase classname="payments.sepa.SepaCreditTransferTest" name="insufficient_funds_rejected_with_reason_code" time="0.22" />
+    <testcase classname="payments.iso20022.Pacs008ValidationTest" name="pacs008_message_validates_against_schema" time="0.87" />
+    <testcase classname="payments.iso20022.Pacs008ValidationTest" name="pacs008_missing_creditor_iban_rejected" time="0.54" />
+    <testcase classname="payments.iso20022.Pacs008ValidationTest" name="pacs002_status_report_parsing" time="0.39" />
+    <testcase classname="payments.iso20022.StatementParsingTest" name="camt053_statement_parsing" time="1.24" />
+    <testcase classname="payments.iso20022.StatementParsingTest" name="statement_export_pagination" time="0.05">
+      <skipped type="skipped" message="pending statement test data refresh">pending statement test data refresh</skipped>
+    </testcase>
+    <testcase classname="payments.validation.IbanValidationTest" name="iban_checksum_validation" time="0.08" />
+    <testcase classname="payments.validation.IbanValidationTest" name="iban_country_length_validation" time="0.06" />
+    <testcase classname="payments.validation.IbanValidationTest" name="beneficiary_name_matching_warning" time="0.27" />
+    <testcase classname="payments.sca.ScaTest" name="sca_challenge_required_above_threshold" time="0.63" />
+    <testcase classname="payments.sca.ScaTest" name="sca_exemption_low_value" time="0.58" />
+    <testcase classname="payments.risk.ScreeningTest" name="sanctions_screening_places_payment_on_hold" time="1.86" />
+    <testcase classname="payments.risk.ScreeningTest" name="fraud_velocity_check_blocks_burst" time="0.94" />
+    <testcase classname="payments.instant.InstantPaymentTest" name="instant_payment_timeout_handling" time="10.02">
+      <failure type="TimeoutError" message="gateway timeout after 10023 ms waiting for pacs.002 status">gateway timeout after 10023 ms waiting for pacs.002 status</failure>
+    </testcase>
+    <testcase classname="payments.fx.FxConversionTest" name="fx_rate_rounding_half_even" time="0.12" />
+    <testcase classname="payments.account.AccountTest" name="daily_payment_limit_check" time="0.29" />
+    <testcase classname="payments.account.AccountTest" name="account_iban_ownership_check" time="0.21" />
+  </testsuite>
+</testsuites>

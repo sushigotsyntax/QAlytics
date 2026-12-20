@@ -1,0 +1,122 @@
+"""CSV ingestion for defects and requirements traceability.
+
+A missing/invalid header is fatal (the file is not what it claims to be);
+individual bad rows are collected as InputProblems and skipped, so one
+typo does not destroy an otherwise usable evidence file — but the
+problem is always reported and weighed by the release gate.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+from pathlib import Path
+
+from .errors import InputErrorFatal, InputProblem
+from .models import DEFECT_SEVERITIES, DEFECT_STATUSES, Defect, TraceMapping
+
+MAX_CSV_BYTES = 5 * 1024 * 1024
+
+
+def _read_rows(path: str, required: tuple[str, ...]) -> list[tuple[int, dict[str, str]]]:
+    p = Path(path)
+    try:
+        raw = p.read_bytes()
+    except OSError as exc:
+        raise InputErrorFatal(f"cannot read CSV file {path}: {exc.strerror or exc}") from exc
+    if len(raw) > MAX_CSV_BYTES:
+        raise InputErrorFatal(
+            f"CSV file {path} is {len(raw)} bytes, over the {MAX_CSV_BYTES} byte limit"
+        )
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise InputErrorFatal(f"CSV file {path} is not valid UTF-8: {exc}") from exc
+    reader = csv.DictReader(io.StringIO(text))
+    if reader.fieldnames is None:
+        raise InputErrorFatal(f"CSV file {path} is empty; expected a header row")
+    headers = [(h or "").strip() for h in reader.fieldnames]
+    missing = [c for c in required if c not in headers]
+    if missing:
+        raise InputErrorFatal(
+            f"CSV file {path} is missing required column(s): {', '.join(missing)} "
+            f"(found: {', '.join(headers) or 'none'})"
+        )
+    rows: list[tuple[int, dict[str, str]]] = []
+    for line_no, row in enumerate(reader, start=2):
+        cleaned = {(k or "").strip(): (v or "").strip() for k, v in row.items() if k}
+        if not any(cleaned.values()):
+            continue  # blank line
+        rows.append((line_no, cleaned))
+    return rows
+
+
+def parse_defects_csv(path: str, problems: list[InputProblem]) -> list[Defect]:
+    rows = _read_rows(path, required=("defect_id", "title", "severity", "status"))
+    defects: list[Defect] = []
+    seen_ids: set[str] = set()
+    for line_no, row in rows:
+        defect_id = row.get("defect_id", "")
+        severity = row.get("severity", "").lower()
+        status = row.get("status", "").lower().replace(" ", "_").replace("-", "_")
+        if not defect_id or not row.get("title"):
+            problems.append(InputProblem(path, f"line {line_no}",
+                                         "defect row needs defect_id and title; row skipped"))
+            continue
+        if severity not in DEFECT_SEVERITIES:
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                f"defect {defect_id}: severity {row.get('severity')!r} is not one of "
+                f"{'/'.join(DEFECT_SEVERITIES)}; row skipped"))
+            continue
+        if status not in DEFECT_STATUSES:
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                f"defect {defect_id}: status {row.get('status')!r} is not one of "
+                f"{'/'.join(DEFECT_STATUSES)}; row skipped"))
+            continue
+        if defect_id in seen_ids:
+            problems.append(InputProblem(path, f"line {line_no}",
+                                         f"duplicate defect_id {defect_id}; later row skipped"))
+            continue
+        seen_ids.add(defect_id)
+        defects.append(Defect(
+            defect_id=defect_id,
+            title=row["title"],
+            severity=severity,
+            status=status,
+            requirement_id=row.get("requirement_id", ""),
+        ))
+    return defects
+
+
+def parse_traceability_csv(path: str, problems: list[InputProblem]) -> list[TraceMapping]:
+    rows = _read_rows(path, required=("requirement_id", "test_id"))
+    mappings: list[TraceMapping] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    titles: dict[str, str] = {}
+    for line_no, row in rows:
+        requirement_id = row.get("requirement_id", "")
+        test_id = row.get("test_id", "")
+        title = row.get("requirement_title", "")
+        if not requirement_id or not test_id:
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                "traceability row needs requirement_id and test_id; row skipped"))
+            continue
+        if (requirement_id, test_id) in seen_pairs:
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                f"duplicate mapping {requirement_id} -> {test_id}; later row skipped"))
+            continue
+        if title and titles.get(requirement_id) not in (None, title):
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                f"requirement {requirement_id} has conflicting titles "
+                f"({titles[requirement_id]!r} vs {title!r}); keeping the first"))
+            title = titles[requirement_id]
+        elif title:
+            titles[requirement_id] = title
+        seen_pairs.add((requirement_id, test_id))
+        mappings.append(TraceMapping(requirement_id, titles.get(requirement_id, title), test_id))
+    return mappings

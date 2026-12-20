@@ -1,0 +1,14 @@
+{
+    "conditional_max_skipped_ratio": 0.2,
+    "conditional_pass_rate": 0.9,
+    "conditional_requirement_coverage": 0.75,
+    "max_flaky_tests": 2,
+    "max_open_critical_defects": 0,
+    "max_open_high_defects": 2,
+    "max_pass_rate_drop": 0.05,
+    "max_skipped_ratio": 0.1,
+    "min_pass_rate": 0.95,
+    "min_requirement_coverage": 0.9,
+    "require_defect_evidence": true,
+    "require_traceability_evidence": true
+}

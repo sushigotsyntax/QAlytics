@@ -1,0 +1,9 @@
+defect_id,title,severity,status,requirement_id
+DEF-101,Instant payment gateway timeout not surfaced to channel,high,open,REQ-PAY-008
+DEF-102,FX rounding half-even edge case on converted amounts,medium,in_progress,REQ-PAY-009
+DEF-103,SCA exemption intermittently challenges low-value payments,medium,open,REQ-PAY-005
+DEF-104,Statement export pagination slow on large accounts,low,open,REQ-PAY-011
+DEF-105,pacs.008 creditor name truncation at 70 characters,high,resolved,REQ-PAY-003
+DEF-106,IBAN validation accepts lowercase country code,low,closed,REQ-PAY-004
+DEF-107,Duplicate submission race on idempotency key,critical,closed,REQ-PAY-006
+DEF-108,Cut-off rejection message wording unclear,low,resolved,REQ-PAY-002
