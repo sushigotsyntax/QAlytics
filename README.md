@@ -264,3 +264,5 @@ the suite plus the demo smoke test on Python 3.11 and 3.12.
 
 MIT — see [LICENSE](LICENSE). Sample data is synthetic and included for
 demonstration.
+
+The QAlytics name, logo and artwork in `assets/` are © 2026 Manvi Singh, all rights reserved; the MIT licence covers the code, not the marks.

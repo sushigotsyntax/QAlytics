@@ -5,6 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "test-evidence-analytics"
 version = "0.1.0"
+license = { text = "MIT" }
 description = "Analyse JUnit test evidence, defects and requirements traceability into an explainable release-readiness verdict (JSON + standalone HTML)."
 readme = "README.md"
 requires-python = ">=3.11"
