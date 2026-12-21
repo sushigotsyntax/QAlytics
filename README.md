@@ -262,5 +262,5 @@ the suite plus the demo smoke test on Python 3.11 and 3.12.
 
 ## Licence
 
-Private repository; no licence file is included and no reuse rights are
-granted. Sample data is synthetic and included for demonstration.
+MIT — see [LICENSE](LICENSE). Sample data is synthetic and included for
+demonstration.
