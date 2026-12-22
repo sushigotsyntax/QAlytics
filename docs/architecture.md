@@ -45,6 +45,7 @@ flowchart LR
 | `ingest_csv.py` | Parse defects and traceability CSVs. | Header problems fatal; row problems collected; 5 MiB limit; UTF-8 (BOM tolerated). |
 | `config.py` | Gate thresholds: defaults, strict validation. | Unknown keys rejected so a typo cannot silently use a default. |
 | `metrics.py` | All metric definitions as pure functions. | The single source of truth for definitions; README mirrors it. |
+| `history.py` | File-based run-history snapshots, regression classification, trend/gate-history comparison (ADR-0004). | Pure comparison functions; load validates strictly and malformed history is fatal. |
 | `gate.py` | Rule evaluation and verdict. | Every rule returns observed value, threshold, outcome and reason (ADR-0002). |
 | `report_html.py` | Standalone HTML rendering. | Escapes everything; inline CSS; no JavaScript or external assets. |
 | `cli.py` | Argument parsing, orchestration, exit codes, atomic output writes. | Exit 0 ok, 1 gate failure when requested, 2 usage/IO/input error. |
@@ -59,7 +60,10 @@ flowchart LR
 3. `compute_metrics` derives per-run, latest-run, flaky, cluster, defect
    and traceability metrics. Nothing is re-read from disk after step 2.
 4. `evaluate_gate` applies the eight rules to the metrics and config.
-5. The report dict (`schema_version`, inputs, metrics, gate,
+5. With `--history`, the current analysis is snapshotted and compared
+   with the previous stored entry (deltas, regressions, gate history);
+   `--append-history` writes the snapshot back atomically.
+6. The report dict (`schema_version`, inputs, metrics, gate, history,
    input_errors) is serialised to JSON with sorted keys, rendered to
    HTML, and summarised on stdout. Outputs are written atomically
    (temp file + rename in the target directory).

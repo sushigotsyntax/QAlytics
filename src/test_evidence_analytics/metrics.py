@@ -241,6 +241,19 @@ def traceability_metrics(evidence: Evidence) -> dict | None:
     }
 
 
+def regression_vs_previous_run(runs: list[Run]) -> dict | None:
+    """New failures / fixes / still-failing between the last two runs.
+
+    Same classification as history comparison (history.compare_statuses);
+    None when fewer than two runs were supplied — no baseline, no claim.
+    """
+    if len(runs) < 2:
+        return None
+    from .history import compare_statuses, worst_statuses
+    result = compare_statuses(worst_statuses(runs[-2]), worst_statuses(runs[-1]))
+    return {"previous_run": runs[-2].label, "latest_run": runs[-1].label, **result}
+
+
 def compute_metrics(evidence: Evidence) -> dict:
     per_run = per_run_metrics(evidence.runs)
     return {
@@ -250,6 +263,7 @@ def compute_metrics(evidence: Evidence) -> dict:
         "flaky_tests": flaky_tests(evidence.runs),
         "slowest_tests_latest_run": slowest_tests(evidence.runs[-1]),
         "failure_clusters_latest_run": failure_clusters(evidence.runs),
+        "regression_vs_previous_run": regression_vs_previous_run(evidence.runs),
         "defects": defect_metrics(evidence),
         "traceability": traceability_metrics(evidence),
     }

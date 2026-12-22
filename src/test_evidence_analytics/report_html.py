@@ -65,6 +65,91 @@ def _table(caption: str, headers: list[str], rows: list[list[str]]) -> str:
             f"<tbody>{body}</tbody></table>")
 
 
+def _signed_pct_points(value) -> str:
+    return "n/a" if value is None else f"{value * 100:+.1f} pts"
+
+
+def _regression_table(caption: str, regression: dict) -> str:
+    labels = [
+        ("New failures (regressions)", "new_failures"),
+        ("Fixed", "fixed"),
+        ("Still failing", "still_failing"),
+        ("Newly skipped", "newly_skipped"),
+        ("New tests failing", "new_tests_failing"),
+        ("Removed tests", "removed_tests"),
+    ]
+    rows = [[label, _e(len(regression[key])),
+             "<br>".join(f"<code>{_e(t)}</code>" for t in regression[key]) or "—"]
+            for label, key in labels]
+    return _table(caption, ["Category", "Count", "Tests"], rows)
+
+
+def _history_sections(report: dict, metrics: dict) -> list[str]:
+    parts: list[str] = []
+    regression = metrics.get("regression_vs_previous_run")
+    parts.append("<h2>Regression vs previous run</h2>")
+    if regression is None:
+        parts.append("<p>Only one run supplied — no baseline, so no "
+                     "regression claim is made.</p>")
+    else:
+        parts.append(_regression_table(
+            f"{regression['latest_run']} compared with "
+            f"{regression['previous_run']}. A new failure passed in the "
+            "previous run and failed/errored in the latest; a new test "
+            "failing is reported separately, not as a regression.",
+            regression))
+    history = report.get("history")
+    if history:
+        parts.append("<h2>Run history &amp; trend</h2>")
+        comparison = history.get("comparison_vs_previous")
+        if comparison:
+            d = comparison["deltas"]
+            parts.append(
+                f"<p>Compared with stored entry "
+                f"<code>{_e(comparison['baseline_entry'])}</code>: pass rate "
+                f"{_e(_signed_pct_points(d['pass_rate_delta']))}, coverage "
+                f"{_e(_signed_pct_points(d['coverage_delta']))}, open defects "
+                f"{_e(d['open_defects_delta'] if d['open_defects_delta'] is not None else 'n/a')}, "
+                f"verdict {_e(d['verdict_from'])} → {_e(d['verdict_to'])}.</p>")
+            parts.append(_regression_table(
+                "Latest analysis vs the previous stored history entry.",
+                comparison["regression"]))
+        else:
+            parts.append("<p>No earlier stored entry to compare against yet.</p>")
+        gate_hist = history["gate_history"]
+        if gate_hist["verdict_sequence"]:
+            parts.append(_table(
+                "Gate verdict per stored entry, oldest first.",
+                ["Entry", "Timestamp", "Verdict"],
+                [[f"<code>{_e(v['entry_id'])}</code>", _e(v["timestamp"] or "—"),
+                  _e(v["verdict"])] for v in gate_hist["verdict_sequence"]]))
+            parts.append(
+                f"<p>Current verdict {_e(gate_hist['current_verdict'])} "
+                f"(streak {_e(gate_hist['current_verdict_streak'])}); "
+                f"{_e(len(gate_hist['verdict_changes']))} verdict change(s) "
+                "across stored history.</p>")
+        if gate_hist["latest_rule_changes"]:
+            parts.append(_table(
+                "Gate rule outcomes that changed vs the previous entry.",
+                ["Rule", "From", "To"],
+                [[f"<code>{_e(c['rule_id'])}</code>", _e(c["from_outcome"] or "—"),
+                  _e(c["to_outcome"] or "—")]
+                 for c in gate_hist["latest_rule_changes"]]))
+        if history["trend_deltas"]:
+            parts.append(_table(
+                "Trend deltas between consecutive stored entries.",
+                ["From", "To", "Pass rate Δ", "Failed Δ", "Coverage Δ",
+                 "Verdict"],
+                [[f"<code>{_e(t['from_entry'])}</code>",
+                  f"<code>{_e(t['to_entry'])}</code>",
+                  _e(_signed_pct_points(t["pass_rate_delta"])),
+                  _e(t["failed_delta"]),
+                  _e(_signed_pct_points(t["coverage_delta"])),
+                  _e(f"{t['verdict_from']} → {t['verdict_to']}")]
+                 for t in history["trend_deltas"]]))
+    return parts
+
+
 def render_html(report: dict) -> str:
     metrics = report["metrics"]
     gate = report["gate"]
@@ -216,6 +301,8 @@ def render_html(report: dict) -> str:
               "<br>".join(f"<code>{_e(x)}</code>" for x in r["unresolved_test_ids"]) or "—"]
              for r in t["requirements"]],
         ))
+
+    parts.extend(_history_sections(report, metrics))
 
     parts.append("<h2>Input problems</h2>")
     if report["input_errors"]:

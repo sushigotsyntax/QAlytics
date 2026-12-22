@@ -23,6 +23,10 @@ requirements in the demo data.
 | TEA-FR-10 | Emit a machine-readable JSON summary with stable keys and a standalone HTML report with no external assets. |
 | TEA-FR-11 | Support CI use: exit non-zero on NOT READY when requested, with distinct exit codes for gate failure vs usage/IO/input errors. |
 | TEA-FR-12 | Ship synthetic sample evidence (banking/payments) demonstrating a non-trivial verdict, with the expected outcome documented and verified. |
+| TEA-FR-14 | Report regression classification between the last two supplied runs: new failures (passed before, failing now), fixed, still failing, newly skipped, new tests (failing ones named separately) and removed tests; no claim when fewer than two runs are supplied. |
+| TEA-FR-15 | Support a file-based run history (`--history FILE`, `--append-history`, `--history-label`, `--history-limit`): append/replace deterministic JSON snapshots of an analysis (counts, per-test worst statuses, flaky list, defect/coverage headlines, gate verdict and rule outcomes) with no backend or database (ADR-0004). Malformed history is fatal, never silently reset. |
+| TEA-FR-16 | Compare the current analysis with the previous stored history entry: headline trend deltas (pass rate, counts, coverage, open defects, flaky, duration), regression classification, verdict movement and changed gate-rule outcomes; report trend deltas and gate-verdict history across stored entries. |
+| TEA-FR-17 | Ship a synthetic sample history (`examples/sample-data/history.json`) so the comparison demo is reproducible without mutating the sample. |
 | TEA-FR-13 | Ship a learning section (`docs/learning/`) for new testers/QAs — how the author works, testing fundamentals, test design techniques, writing test cases, Jira for testers, root cause analysis, and reading test evidence — in original wording (ISTQB-aligned concepts, no copied syllabus text), with exercises and copy-paste templates, using the synthetic sample evidence as the running example and linked from the README. |
 
 ## Non-functional
@@ -43,7 +47,7 @@ requirements in the demo data.
 - Live integrations (CI servers, Jira, test-management tools) — files are
   the input contract (ADR-0003). The learning notes *about* using Jira
   (TEA-FR-13) are documentation, not an integration.
-- Historical storage/database or a web dashboard. This is a CLI/library
-  tool that produces a point-in-time verdict from supplied evidence.
+- A history database, backend service or web dashboard. Run history is
+  a user-owned JSON file (TEA-FR-15, ADR-0004), not a stored service.
 - Code-coverage ingestion, performance-test analysis, and defect-ageing
   analytics (candidates for the roadmap in the README, not v1 promises).

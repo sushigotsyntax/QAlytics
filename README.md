@@ -111,6 +111,36 @@ PYTHONPATH=src python3 -m test_evidence_analytics \
   --fail-on-not-ready   # exit 1 if the verdict is NOT READY (for CI)
 ```
 
+### Run history (optional, file-based)
+
+History is a JSON file you own — no backend, no database
+([ADR-0004](docs/adr/0004-file-based-run-history.md)). Compare this
+analysis against stored snapshots, and append it for next time:
+
+```bash
+cp examples/sample-data/history.json /tmp/history.json
+PYTHONPATH=src python3 -m test_evidence_analytics \
+  --junit examples/sample-data/run-2026-12-18.xml \
+          examples/sample-data/run-2026-12-19.xml \
+          examples/sample-data/run-2026-12-20.xml \
+  --defects examples/sample-data/defects.csv \
+  --traceability examples/sample-data/traceability.csv \
+  --history /tmp/history.json --append-history \
+  --json-out report.json --html-out report.html
+# History: 3 entries stored; pass rate +4.9 pts vs run-2026-12-19, 0 new failure(s)
+```
+
+Each entry snapshots counts, per-test worst statuses, flaky tests,
+open-defect/coverage headlines and the gate verdict with every rule
+outcome. The report then shows trend deltas, regression classification
+(new failures vs fixed vs still failing vs new tests failing),
+verdict movement and changed gate rules. Appending an existing entry
+id replaces it (CI re-runs update, not duplicate); `--history-label`
+names an entry, `--history-limit N` windows trend reporting, and a
+malformed history file is fatal rather than silently reset. Even
+without a history file, two or more supplied runs get a
+regression-vs-previous-run section.
+
 Optionally `pip install .` provides the `test-evidence-analytics`
 console command with the same flags. With no `--json-out`/`--html-out`,
 the JSON summary is printed to stdout. `--verbose` adds structured JSON
@@ -193,6 +223,10 @@ this file is the bug.
   reported: **failing-only** (mapped tests present, none passing, ≥1
   failed/error), **skipped-only**, and **uncovered** (no mapped test
   present in the latest run — missing evidence).
+- **New failure (regression)** = passed in the compared run/entry,
+  failed/errored now. A failing test that wasn't there before is a
+  *new test failing*, reported separately — not a regression claim.
+  Also classified: fixed, still failing, newly skipped, removed.
 - **Missing ≠ zero.** If no defects/traceability file is supplied, those
   sections are `null` in JSON and the gate says the evidence is missing.
 
@@ -233,17 +267,20 @@ documentation only — they add no code paths and no dependencies.
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-59 tests covering metric definitions (including skipped handling and
+76 tests covering metric definitions (including skipped handling and
 flakiness edge cases), all three gate verdicts, traceability states,
 XXE rejection, malformed CSV/XML handling, HTML escaping of hostile
-strings, config validation, determinism, and CLI exit codes. CI runs
+strings, config validation, determinism, history append/compare/regression classification, and CLI exit codes. CI runs
 the suite plus the demo smoke test on Python 3.11 and 3.12.
 
 ## Honest scope and limitations
 
-- This analyses **supplied evidence files**; it does not run tests,
-  connect to CI/Jira/test-management tools, or store history beyond the
-  runs you pass in ([ADR-0003](docs/adr/0003-files-as-input-contract.md)).
+- This analyses **supplied evidence files**; it does not run tests or
+  connect to CI/Jira/test-management tools
+  ([ADR-0003](docs/adr/0003-files-as-input-contract.md)). History is a
+  JSON file you append to explicitly — concurrent appends from
+  parallel jobs can race (last writer wins), and history is only as
+  honest as the evidence appended to it.
 - Coverage here means *requirements with passing evidence*, not code
   coverage. The two are different claims and this tool only makes one.
 - Flakiness needs ≥2 runs to mean anything; with one run it reports
@@ -258,7 +295,6 @@ the suite plus the demo smoke test on Python 3.11 and 3.12.
 - Optional code-coverage evidence (e.g. Cobertura XML) as a separate,
   clearly-labelled signal — never blended into requirement coverage.
 - Defect ageing (opened/closed dates) if the CSV contract grows them.
-- A `--previous-report` comparison to diff verdicts between releases.
 
 ## Licence
 

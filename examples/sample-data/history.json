@@ -1,0 +1,126 @@
+{
+  "entries": [
+    {
+      "counts": {
+        "error": 0,
+        "executed": 19,
+        "failed": 1,
+        "passed": 18,
+        "skipped": 1,
+        "total": 20
+      },
+      "duration_seconds": 19.28,
+      "entry_id": "run-2026-12-18",
+      "flaky_tests": [],
+      "gate_rules": {
+        "G1": "warn",
+        "G2": "pass",
+        "G3": "warn",
+        "G4": "warn",
+        "G5": "pass",
+        "G6": "pass",
+        "G7": "not_evaluated",
+        "G8": "pass"
+      },
+      "open_defects": {
+        "critical": 0,
+        "high": 1,
+        "total": 4
+      },
+      "pass_rate": 0.9473684210526315,
+      "requirement_coverage": 0.75,
+      "run_label": "run-2026-12-18",
+      "runs_analysed": 1,
+      "skipped_ratio": 0.05,
+      "test_statuses": {
+        "payments.account.AccountTest::account_iban_ownership_check": "passed",
+        "payments.account.AccountTest::daily_payment_limit_check": "passed",
+        "payments.fx.FxConversionTest::fx_rate_rounding_half_even": "passed",
+        "payments.instant.InstantPaymentTest::instant_payment_timeout_handling": "failed",
+        "payments.iso20022.Pacs008ValidationTest::pacs002_status_report_parsing": "passed",
+        "payments.iso20022.Pacs008ValidationTest::pacs008_message_validates_against_schema": "passed",
+        "payments.iso20022.Pacs008ValidationTest::pacs008_missing_creditor_iban_rejected": "passed",
+        "payments.iso20022.StatementParsingTest::camt053_statement_parsing": "passed",
+        "payments.iso20022.StatementParsingTest::statement_export_pagination": "skipped",
+        "payments.risk.ScreeningTest::fraud_velocity_check_blocks_burst": "passed",
+        "payments.risk.ScreeningTest::sanctions_screening_places_payment_on_hold": "passed",
+        "payments.sca.ScaTest::sca_challenge_required_above_threshold": "passed",
+        "payments.sca.ScaTest::sca_exemption_low_value": "passed",
+        "payments.sepa.SepaCreditTransferTest::duplicate_payment_idempotency_key_returns_original": "passed",
+        "payments.sepa.SepaCreditTransferTest::insufficient_funds_rejected_with_reason_code": "passed",
+        "payments.sepa.SepaCreditTransferTest::sepa_credit_transfer_happy_path": "passed",
+        "payments.sepa.SepaCreditTransferTest::sepa_cutoff_time_rejects_late_submission": "passed",
+        "payments.validation.IbanValidationTest::beneficiary_name_matching_warning": "passed",
+        "payments.validation.IbanValidationTest::iban_checksum_validation": "passed",
+        "payments.validation.IbanValidationTest::iban_country_length_validation": "passed"
+      },
+      "timestamp": "2026-12-18T09:14:00",
+      "verdict": "CONDITIONAL"
+    },
+    {
+      "counts": {
+        "error": 0,
+        "executed": 22,
+        "failed": 3,
+        "passed": 19,
+        "skipped": 1,
+        "total": 23
+      },
+      "duration_seconds": 20.78,
+      "entry_id": "run-2026-12-19",
+      "flaky_tests": [
+        "payments.fx.FxConversionTest::fx_rate_rounding_half_even",
+        "payments.sca.ScaTest::sca_exemption_low_value"
+      ],
+      "gate_rules": {
+        "G1": "fail",
+        "G2": "pass",
+        "G3": "warn",
+        "G4": "warn",
+        "G5": "warn",
+        "G6": "pass",
+        "G7": "warn",
+        "G8": "pass"
+      },
+      "open_defects": {
+        "critical": 0,
+        "high": 1,
+        "total": 4
+      },
+      "pass_rate": 0.8636363636363636,
+      "requirement_coverage": 0.75,
+      "run_label": "run-2026-12-19",
+      "runs_analysed": 2,
+      "skipped_ratio": 0.043478260869565216,
+      "test_statuses": {
+        "payments.account.AccountTest::account_iban_ownership_check": "passed",
+        "payments.account.AccountTest::daily_payment_limit_check": "passed",
+        "payments.audit.AuditTrailTest::audit_log_contains_correlation_id": "passed",
+        "payments.fx.FxConversionTest::fx_rate_rounding_half_even": "failed",
+        "payments.instant.InstantPaymentTest::instant_payment_limit_check": "passed",
+        "payments.instant.InstantPaymentTest::instant_payment_timeout_handling": "failed",
+        "payments.iso20022.Pacs008ValidationTest::pacs002_status_report_parsing": "passed",
+        "payments.iso20022.Pacs008ValidationTest::pacs008_message_validates_against_schema": "passed",
+        "payments.iso20022.Pacs008ValidationTest::pacs008_missing_creditor_iban_rejected": "passed",
+        "payments.iso20022.StatementParsingTest::camt053_statement_parsing": "passed",
+        "payments.iso20022.StatementParsingTest::statement_export_pagination": "skipped",
+        "payments.risk.ScreeningTest::fraud_velocity_check_blocks_burst": "passed",
+        "payments.risk.ScreeningTest::sanctions_screening_places_payment_on_hold": "passed",
+        "payments.sca.ScaTest::sca_challenge_required_above_threshold": "passed",
+        "payments.sca.ScaTest::sca_exemption_low_value": "failed",
+        "payments.sca.ScaTest::sca_failed_attempts_lock_challenge": "passed",
+        "payments.sepa.SepaCreditTransferTest::duplicate_payment_idempotency_key_returns_original": "passed",
+        "payments.sepa.SepaCreditTransferTest::insufficient_funds_rejected_with_reason_code": "passed",
+        "payments.sepa.SepaCreditTransferTest::sepa_credit_transfer_happy_path": "passed",
+        "payments.sepa.SepaCreditTransferTest::sepa_cutoff_time_rejects_late_submission": "passed",
+        "payments.validation.IbanValidationTest::beneficiary_name_matching_warning": "passed",
+        "payments.validation.IbanValidationTest::iban_checksum_validation": "passed",
+        "payments.validation.IbanValidationTest::iban_country_length_validation": "passed"
+      },
+      "timestamp": "2026-12-19T09:11:00",
+      "verdict": "NOT READY"
+    }
+  ],
+  "schema_version": 1,
+  "tool": "test-evidence-analytics"
+}

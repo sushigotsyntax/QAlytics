@@ -18,6 +18,8 @@ from . import __version__
 from .config import load_config
 from .errors import InputErrorFatal
 from .gate import evaluate_gate
+from .history import (append_entry, build_entry, history_report,
+                      load_history, serialise_history)
 from .ingest_csv import parse_defects_csv, parse_traceability_csv
 from .ingest_junit import parse_junit_files
 from .logging_setup import configure_logging, log_event
@@ -55,6 +57,20 @@ def build_parser() -> argparse.ArgumentParser:
                         help="write standalone HTML report to FILE")
     parser.add_argument("--fail-on-not-ready", action="store_true",
                         help="exit 1 when the gate verdict is NOT READY")
+    parser.add_argument("--history", metavar="FILE",
+                        help="run-history JSON file: compare this analysis "
+                             "against stored snapshots (trend, regressions, "
+                             "gate history). File-based; no backend")
+    parser.add_argument("--append-history", action="store_true",
+                        help="append (or replace same-label) this analysis "
+                             "in --history after comparing; creates the "
+                             "file if missing")
+    parser.add_argument("--history-label", metavar="LABEL",
+                        help="entry id for this snapshot (default: latest "
+                             "run label)")
+    parser.add_argument("--history-limit", type=int, metavar="N",
+                        help="only consider the last N stored entries for "
+                             "trend/gate-history reporting")
     parser.add_argument("--verbose", action="store_true",
                         help="structured JSON logging to stderr")
     return parser
@@ -73,10 +89,26 @@ def analyse(args: argparse.Namespace) -> dict:
     if args.traceability:
         evidence.traceability = parse_traceability_csv(args.traceability, evidence.problems)
         log_event(logger, "traceability ingested", mappings=len(evidence.traceability))
+    if args.append_history and not args.history:
+        raise InputErrorFatal("--append-history requires --history FILE")
+    if args.history_limit is not None and args.history_limit < 1:
+        raise InputErrorFatal("--history-limit must be at least 1")
     metrics = compute_metrics(evidence)
     gate = evaluate_gate(metrics, config, len(evidence.problems))
     log_event(logger, "gate evaluated", verdict=gate["verdict"],
               input_problems=len(evidence.problems))
+    history_section = None
+    if args.history:
+        history = load_history(args.history, allow_missing=args.append_history)
+        entry = build_entry(evidence, metrics, gate, label=args.history_label)
+        appended = None
+        if args.append_history:
+            appended = append_entry(history, entry)
+            _write_atomic(args.history, serialise_history(history))
+        history_section = {"file": args.history, **history_report(
+            history, entry, appended=appended, limit=args.history_limit)}
+        log_event(logger, "history compared",
+                  entries=history_section["entries_stored"], appended=appended)
     return {
         "schema_version": SCHEMA_VERSION,
         "tool": "test-evidence-analytics",
@@ -86,9 +118,11 @@ def analyse(args: argparse.Namespace) -> dict:
             "defects_file": args.defects,
             "traceability_file": args.traceability,
             "config_file": args.config,
+            "history_file": args.history,
         },
         "metrics": metrics,
         "gate": gate,
+        "history": history_section,
         "input_errors": [p.to_dict() for p in evidence.problems],
     }
 
@@ -126,6 +160,26 @@ def _summary_lines(report: dict) -> list[str]:
     for rule in report["gate"]["rules"]:
         if rule["outcome"] in ("warn", "fail"):
             lines.append(f"  {rule['rule_id']} {rule['outcome'].upper()}: {rule['reason']}")
+    regression = report["metrics"].get("regression_vs_previous_run")
+    if regression and regression["counts"]["new_failures"]:
+        lines.append(
+            f"Regressions vs {regression['previous_run']}: "
+            f"{regression['counts']['new_failures']} new failure(s), "
+            f"{regression['counts']['fixed']} fixed, "
+            f"{regression['counts']['still_failing']} still failing")
+    history = report.get("history")
+    if history:
+        comparison = history.get("comparison_vs_previous")
+        if comparison:
+            delta = comparison["deltas"]["pass_rate_delta"]
+            delta_text = "n/a" if delta is None else f"{delta * 100:+.1f} pts"
+            lines.append(
+                f"History: {history['entries_stored']} entr"
+                f"{'y' if history['entries_stored'] == 1 else 'ies'} stored; "
+                f"pass rate {delta_text} vs {comparison['baseline_entry']}, "
+                f"{comparison['regression']['counts']['new_failures']} new failure(s)")
+        if history.get("appended"):
+            lines.append(f"History {history['appended']}: {history['current_entry_id']}")
     if report["input_errors"]:
         lines.append(f"Input problems: {len(report['input_errors'])} (see report)")
     return lines

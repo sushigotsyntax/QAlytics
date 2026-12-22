@@ -111,6 +111,38 @@ evidence gap, the honest verdict for your release is NOT READY,
 whatever the tool printed. The tool supplies the reasoning; the
 decision stays human.
 
+## History: regressions, fixes, and verdict movement
+
+One run is a photograph; history is the film. With a history file
+(`--history`, `--append-history` — a JSON file you own, no backend),
+each analysis becomes a snapshot you can diff against the last one.
+The demo ships a sample history with the 18 and 19 December runs;
+appending the 20th shows pass rate **+4.9 points**, coverage up, the
+verdict moving **NOT READY → CONDITIONAL**, and gate rules G1/G7
+changing outcome. That is a recovery story with receipts.
+
+Read the regression categories precisely, because each demands a
+different response:
+
+- **New failures** — passed before, failing now. This is the
+  regression list; it goes to the top of the release conversation.
+- **Fixed** — failing before, passing now. Verify the fix is real
+  (a test edited to pass is not a fix), then celebrate briefly.
+- **Still failing** — the resident failures. Age matters: a test
+  failing for one run is a bug; failing for ten is a policy decision
+  nobody admitted to making.
+- **New tests failing** — absent before, red now. Not a regression;
+  possibly a good new test finding an old bug. Don't let anyone
+  merge this into the regression count to inflate or deflate it.
+- **Newly skipped / removed** — evidence quietly shrinking. A suite
+  can "improve" its pass rate by deleting its hardest tests; history
+  makes that visible.
+
+Gate history matters too: a verdict oscillating READY ↔ CONDITIONAL
+every run usually means a threshold is being grazed, not that quality
+is oscillating. And a long CONDITIONAL streak means named risks are
+being carried release after release — ask who still owns them.
+
 ## Exercise: argue with the demo report
 
 Run the demo, open `report.html` (or read `report.json`), and answer
