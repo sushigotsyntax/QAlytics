@@ -1,7 +1,11 @@
 """JUnit XML ingestion: one file = one run.
 
 Nested ``testsuite`` elements (some producers nest suites inside suites,
-or wrap them in a nested ``testsuites``) are recursed into. Suite-level
+or wrap them in a nested ``testsuites``) are recursed into. Namespaced
+documents (default ``xmlns=...`` or prefixed ``<j:testsuite>``) parse
+identically to unnamespaced ones: element tags are compared by local
+name, namespace stripped, at every level including nested suites and
+``failure``/``error``/``skipped`` children. Suite-level
 aggregate attributes (``tests=``, ``failures=`` …) are never used for
 counting: every ``testcase`` element in the document is counted exactly
 once, wherever it sits, so a parent suite whose aggregates already
@@ -28,6 +32,15 @@ MAX_JUNIT_BYTES = 10 * 1024 * 1024
 _FORBIDDEN = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 
 
+def _local(tag: object) -> str:
+    """Element local name, namespace stripped: ElementTree expands both
+    default (``xmlns=...``) and prefixed (``<j:testsuite>``) namespaces
+    to ``{uri}testsuite``; compare only the part after ``}``."""
+    if not isinstance(tag, str):
+        return ""
+    return tag.rsplit("}", 1)[-1]
+
+
 def _status_of(testcase: ET.Element) -> tuple[TestStatus, str, str]:
     # Precedence if several markers are present: error > failure > skipped.
     for tag, status in (
@@ -35,7 +48,7 @@ def _status_of(testcase: ET.Element) -> tuple[TestStatus, str, str]:
         ("failure", TestStatus.FAILED),
         ("skipped", TestStatus.SKIPPED),
     ):
-        child = testcase.find(tag)
+        child = next((c for c in testcase if _local(c.tag) == tag), None)
         if child is not None:
             message = (child.get("message") or (child.text or "")).strip()
             return status, (child.get("type") or "").strip(), message
@@ -62,9 +75,10 @@ def parse_junit_file(path: str, problems: list[InputProblem]) -> Run:
     except ET.ParseError as exc:
         raise InputErrorFatal(f"JUnit file {path} is not well-formed XML: {exc}") from exc
 
-    if root.tag not in ("testsuite", "testsuites"):
+    root_tag = _local(root.tag)
+    if root_tag not in ("testsuite", "testsuites"):
         raise InputErrorFatal(
-            f"JUnit file {path} has root element <{root.tag}>; expected <testsuites> or <testsuite>"
+            f"JUnit file {path} has root element <{root_tag}>; expected <testsuites> or <testsuite>"
         )
 
     suite_names: list[str] = []
@@ -115,16 +129,17 @@ def parse_junit_file(path: str, problems: list[InputProblem]) -> Run:
         dropped nor double-counted via parent aggregate attributes,
         which are never used for counting."""
         for child in element:
-            if child.tag == "testsuite":
+            tag = _local(child.tag)
+            if tag == "testsuite":
                 walk(child, register_suite(child))
-            elif child.tag == "testsuites":
+            elif tag == "testsuites":
                 walk(child, suite_name)
-            elif child.tag == "testcase":
+            elif tag == "testcase":
                 record(child, suite_name)
             # Anything else (properties, system-out, ...) carries no
             # test evidence and is ignored, as before.
 
-    if root.tag == "testsuite":
+    if root_tag == "testsuite":
         walk(root, register_suite(root))
     else:
         walk(root, "")

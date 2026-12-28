@@ -166,7 +166,10 @@ file is counted exactly once, wherever it sits. Suite-level aggregate
 attributes (`tests=`, `failures=` …) are never used for counting, so a
 parent suite whose aggregates already include its nested children
 cannot double-count them — and a failing test in a nested suite cannot
-be silently dropped.
+be silently dropped. **Namespaced documents parse identically**:
+default (`xmlns="..."`) and prefixed (`<j:testsuite>`) namespaces are
+stripped from element tags at every level (suites, testcases and
+`failure`/`error`/`skipped` children, nested suites included).
 
 Security: files over 10 MiB are rejected, and any document containing a
 `DOCTYPE` or `ENTITY` declaration is rejected before parsing (XXE /
@@ -181,7 +184,7 @@ DEF-101,Instant payment gateway timeout not surfaced to channel,high,open,REQ-PA
 
 `severity` ∈ `critical|high|medium|low`; `status` ∈
 `open|in_progress|reopened|resolved|closed` (the first three count as
-open). `requirement_id` is optional.
+open, the last two are the closed side). `requirement_id` is optional.
 
 Common severity vocabularies from other trackers are mapped onto that
 scale (case/separator-insensitive): `blocker` → critical, `major` →
@@ -200,6 +203,27 @@ critical/high counts, and while any such defect is open gate rule G2
 warns explicitly and caps the verdict below `READY` — an open defect
 of unknown severity might be a blocker under a label this tool does
 not know, so it must not read as "0 critical defects".
+
+Common status vocabularies are mapped the same way
+(case/space/hyphen/underscore/apostrophe-insensitive, supplied label
+preserved as `status_raw`): open side — `new`/`triaged` → `open`,
+`in-progress`/`in_progress`/`in progress` → `in_progress`, `reopened`
+→ `reopened`; closed side — `fixed` → `resolved` (fix applied,
+awaiting verification), `verified`/`done` → `closed`, and the
+closed-ish `wontfix`/`won't fix`/`duplicate`/`invalid` → `closed`.
+A status label that is **still unrecognised is likewise never skipped
+and never guessed**: the defect is kept with status `unknown` (counted
+in `by_status` under `unknown`, neither counted open nor assumed
+closed), an input problem names the defect and supplied value, defect
+metrics report `unknown_status` / `unknown_statuses` /
+`unknown_status_defect_ids` (plus `unknown_status_critical` and its
+ids), and gate rule G2 — the same rule that gates unknown severity —
+warns explicitly and caps the verdict below `READY`, because the
+defect might still be open. A **critical** defect with unknown status
+is counted as potentially open against G2's
+`max_open_critical_defects` threshold (G2's observed value is
+known-open plus potentially-open criticals), so at the default maximum
+of 0 it yields `NOT READY`, never `READY`.
 
 ### Traceability CSV (`--traceability`, optional but recommended)
 
@@ -221,8 +245,9 @@ silently fall back to a default in a release decision.
 
 Bad rows in CSVs and odd elements in XML are **collected and reported**
 (in `input_errors`, the HTML report, and gate rule G8), not silently
-dropped and not fatal — with the one exception above: a defect with an
-unrecognised severity is kept as `unknown` and gated, not skipped.
+dropped and not fatal — with the exceptions above: a defect with an
+unrecognised severity or status is kept as `unknown` and gated, not
+skipped.
 Missing headers, malformed XML, and unreadable files are fatal with a
 clear message (exit 2).
 
@@ -261,7 +286,7 @@ this file is the bug.
 | Rule | Check | Default thresholds |
 |---|---|---|
 | G1 | Latest pass rate | pass ≥ 95% · warn ≥ 90% · fail below (`min_pass_rate`, `conditional_pass_rate`) |
-| G2 | Open critical defects | fail above 0 (`max_open_critical_defects`); warn (verdict capped below `READY`) while any open defect has an unrecognised severity |
+| G2 | Open critical defects | fail above 0 (`max_open_critical_defects`, counting critical defects with unrecognised status as potentially open); warn (verdict capped below `READY`) while any open defect has an unrecognised severity or any defect has an unrecognised status |
 | G3 | Open high defects | pass at 0 · warn up to 2 · fail above (`max_open_high_defects`) |
 | G4 | Requirement coverage | pass ≥ 90% · warn ≥ 75% · fail below (`min_requirement_coverage`, `conditional_requirement_coverage`) |
 | G5 | Flaky tests | pass at 0 · warn up to 2 · fail above (`max_flaky_tests`) |
@@ -293,10 +318,11 @@ documentation only — they add no code paths and no dependencies.
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-84 tests covering metric definitions (including skipped handling and
+94 tests covering metric definitions (including skipped handling and
 flakiness edge cases), all three gate verdicts, traceability states,
-nested JUnit suites, defect-severity aliases and unknown-severity
-gating, XXE rejection, malformed CSV/XML handling, HTML escaping of hostile
+nested and namespaced (default/prefixed) JUnit suites, defect-severity
+and defect-status aliases, unknown-severity and unknown-status gating,
+XXE rejection, malformed CSV/XML handling, HTML escaping of hostile
 strings, config validation, determinism, history append/compare/regression classification, and CLI exit codes. CI runs
 the suite plus the demo smoke test on Python 3.11 and 3.12.
 

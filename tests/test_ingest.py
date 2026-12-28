@@ -79,6 +79,74 @@ class JUnitIngestTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(run.suite_names, ("root", "mid", "leaf"))
         self.assertEqual(run.results[2].status, TestStatus.ERROR)
 
+    def test_default_namespace_parses_identically(self):
+        path = write(self.tmp, "ns.xml",
+                     '<testsuites xmlns="urn:example:junit">'
+                     '<testsuite name="s" timestamp="2026-12-20T09:16:00">'
+                     '<testcase classname="C" name="ok"/>'
+                     '<testcase classname="C" name="bad">'
+                     '<failure type="AssertionError" message="boom"/></testcase>'
+                     '<testcase classname="C" name="err">'
+                     '<error message="kaboom"/></testcase>'
+                     '<testcase classname="C" name="skip">'
+                     '<skipped message="later"/></testcase>'
+                     "</testsuite></testsuites>")
+        problems = []
+        run = parse_junit_file(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual(run.suite_names, ("s",))
+        self.assertEqual(run.timestamp, "2026-12-20T09:16:00")
+        self.assertEqual([(r.name, r.status) for r in run.results],
+                         [("ok", TestStatus.PASSED), ("bad", TestStatus.FAILED),
+                          ("err", TestStatus.ERROR), ("skip", TestStatus.SKIPPED)])
+        self.assertEqual(run.results[1].failure_type, "AssertionError")
+        self.assertEqual(run.results[1].failure_message, "boom")
+
+    def test_prefixed_namespace_parses_identically(self):
+        path = write(self.tmp, "prefixed.xml",
+                     '<j:testsuites xmlns:j="urn:example:junit">'
+                     '<j:testsuite name="s">'
+                     '<j:testcase classname="C" name="ok"/>'
+                     '<j:testcase classname="C" name="bad">'
+                     '<j:failure message="boom"/></j:testcase>'
+                     '<j:testcase classname="C" name="err">'
+                     '<j:error message="kaboom"/></j:testcase>'
+                     '<j:testcase classname="C" name="skip">'
+                     '<j:skipped/></j:testcase>'
+                     "</j:testsuite></j:testsuites>")
+        problems = []
+        run = parse_junit_file(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual(run.suite_names, ("s",))
+        self.assertEqual([(r.name, r.status) for r in run.results],
+                         [("ok", TestStatus.PASSED), ("bad", TestStatus.FAILED),
+                          ("err", TestStatus.ERROR), ("skip", TestStatus.SKIPPED)])
+
+    def test_nested_namespaced_failure_counted_once_and_gates(self):
+        # Regression shape: nested + namespaced failing test must not
+        # vanish into 100% pass / READY.
+        path = write(self.tmp, "nested-ns.xml",
+                     '<testsuites xmlns="urn:example:junit" tests="2" failures="1">'
+                     '<testsuite name="outer" tests="2" failures="1">'
+                     '<testcase classname="C" name="ok"/>'
+                     '<testsuite name="inner" tests="1" failures="1">'
+                     '<testcase classname="C" name="bad">'
+                     '<failure message="boom"/></testcase>'
+                     "</testsuite></testsuite></testsuites>")
+        problems = []
+        run = parse_junit_file(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual([(r.name, r.status) for r in run.results],
+                         [("ok", TestStatus.PASSED), ("bad", TestStatus.FAILED)])
+        self.assertEqual(run.suite_names, ("outer", "inner"))
+        evidence = Evidence(runs=[run], defects=[],
+                            traceability=[TraceMapping("REQ-1", "", "C::ok")],
+                            problems=problems)
+        metrics = compute_metrics(evidence)
+        self.assertEqual(metrics["latest_run"]["failed"], 1)
+        gate = evaluate_gate(metrics, GateConfig(), len(problems))
+        self.assertEqual(gate["verdict"], "NOT READY")
+
     def test_single_testsuite_root_accepted(self):
         path = write(self.tmp, "one.xml",
                      '<testsuite name="s"><testcase classname="C" name="t"/></testsuite>')
@@ -164,9 +232,13 @@ class CsvIngestTests(TempDirMixin, unittest.TestCase):
                      ",No id,low,open\n")
         problems = []
         defects = parse_defects_csv(path, problems)
-        # "blocker" is a recognised alias for critical, not a bad row.
-        self.assertEqual([d.defect_id for d in defects], ["D1", "D2"])
+        # "blocker" is a recognised alias for critical, not a bad row;
+        # "pending" is an unrecognised status, kept as unknown (below),
+        # not skipped. Only the duplicate and id-less rows are skipped.
+        self.assertEqual([d.defect_id for d in defects], ["D1", "D2", "D3"])
         self.assertEqual(defects[1].severity, "critical")
+        self.assertEqual(defects[2].status, "unknown")
+        self.assertEqual(defects[2].status_raw, "pending")
         self.assertEqual(len(problems), 3)
         self.assertTrue(all(p.source == path for p in problems))
 
@@ -244,6 +316,115 @@ class CsvIngestTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(g2["outcome"], "warn")
         self.assertIn("weird", g2["reason"])
         self.assertIn("capped below READY", g2["reason"])
+
+    def test_status_aliases_mapped_both_sides(self):
+        # label -> (canonical status, counts as open)
+        cases = {
+            "open": ("open", True), "New": ("open", True),
+            "TRIAGED": ("open", True), "In-Progress": ("in_progress", True),
+            "in_progress": ("in_progress", True),
+            "In Progress": ("in_progress", True),
+            "Reopened": ("reopened", True),
+            "resolved": ("resolved", False), "Fixed": ("resolved", False),
+            "closed": ("closed", False), "Verified": ("closed", False),
+            "DONE": ("closed", False), "wontfix": ("closed", False),
+            "Won't Fix": ("closed", False),
+            "won\u2019t-fix": ("closed", False),
+            "Duplicate": ("closed", False), "Invalid": ("closed", False),
+        }
+        rows = "".join(f'D{i},x,low,"{label}"\n'
+                       for i, label in enumerate(cases))
+        path = write(self.tmp, "defects.csv",
+                     "defect_id,title,severity,status\n" + rows)
+        problems = []
+        defects = parse_defects_csv(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual([(d.status, d.is_open) for d in defects],
+                         list(cases.values()))
+        # Supplied alias label preserved for audit; canonical as-is.
+        self.assertEqual(defects[1].status_raw, "New")
+        self.assertEqual(defects[0].status_raw, "")
+
+    def test_known_statuses_unchanged(self):
+        path = write(self.tmp, "defects.csv",
+                     "defect_id,title,severity,status\n"
+                     "D1,x,low,open\nD2,x,low,in_progress\n"
+                     "D3,x,low,reopened\nD4,x,low,resolved\n"
+                     "D5,x,low,closed\n")
+        problems = []
+        defects = parse_defects_csv(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual([d.status for d in defects],
+                         ["open", "in_progress", "reopened",
+                          "resolved", "closed"])
+        self.assertEqual([d.is_open for d in defects],
+                         [True, True, True, False, False])
+        self.assertTrue(all(d.status_raw == "" for d in defects))
+
+    def _gate_for_defects(self, defects_csv):
+        junit = write(self.tmp, "run.xml", junit_xml(
+            [("C", f"t{i}", "passed", 0.1, "") for i in range(20)]))
+        path = write(self.tmp, "defects.csv", defects_csv)
+        problems = []
+        run = parse_junit_file(junit, problems)
+        defects = parse_defects_csv(path, problems)
+        evidence = Evidence(runs=[run], defects=defects,
+                            traceability=[TraceMapping("REQ-1", "", "C::t0")],
+                            problems=problems)
+        metrics = compute_metrics(evidence)
+        # Input-problem count 0: any cap must come from G2 itself,
+        # not only the G8 input-quality warning.
+        return defects, problems, metrics, evaluate_gate(
+            metrics, GateConfig(), 0)
+
+    def test_unknown_status_kept_named_and_caps_verdict(self):
+        # Regression: an unrecognised status used to skip the row, so
+        # a possibly-open defect vanished from the gate's view.
+        defects, problems, metrics, gate = self._gate_for_defects(
+            "defect_id,title,severity,status\n"
+            "D1,Mystery defect,low,pending\n")
+        self.assertEqual(len(defects), 1)  # kept, not skipped
+        self.assertEqual(defects[0].status, "unknown")
+        self.assertEqual(defects[0].status_raw, "pending")
+        self.assertFalse(defects[0].is_open)  # not known-open either
+        self.assertEqual(len(problems), 1)
+        self.assertIn("pending", problems[0].message)
+        self.assertIn("D1", problems[0].message)
+        d = metrics["defects"]
+        self.assertEqual(d["total"], 1)
+        self.assertEqual(d["by_status"], {"unknown": 1})
+        self.assertEqual(d["open_total"], 0)
+        self.assertEqual(d["unknown_status"], 1)
+        self.assertEqual(d["unknown_statuses"], ["pending"])
+        self.assertEqual(d["unknown_status_defect_ids"], ["D1"])
+        self.assertEqual(d["unknown_status_critical"], 0)
+        self.assertEqual([x["defect_id"] for x in d["unknown_status_defects"]],
+                         ["D1"])
+        self.assertEqual(gate["verdict"], "CONDITIONAL")
+        g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
+        self.assertEqual(g2["outcome"], "warn")
+        self.assertIn("pending", g2["reason"])
+        self.assertIn("capped below READY", g2["reason"])
+
+    def test_critical_unknown_status_is_not_ready(self):
+        # A critical defect whose status is unrecognised might still
+        # be open: counted as potentially open against G2, so it can
+        # never yield READY (here: NOT READY at the default maximum 0).
+        defects, problems, metrics, gate = self._gate_for_defects(
+            "defect_id,title,severity,status\n"
+            "D1,Payments down,critical,pending\n")
+        self.assertEqual(len(defects), 1)
+        self.assertEqual(len(problems), 1)
+        d = metrics["defects"]
+        self.assertEqual(d["open_critical"], 0)  # not known-open...
+        self.assertEqual(d["unknown_status_critical"], 1)
+        self.assertEqual(d["unknown_status_critical_defect_ids"], ["D1"])
+        self.assertNotEqual(gate["verdict"], "READY")
+        self.assertEqual(gate["verdict"], "NOT READY")
+        g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
+        self.assertEqual(g2["outcome"], "fail")
+        self.assertEqual(g2["observed"], 1)  # potentially-open criticals
+        self.assertIn("potentially open", g2["reason"])
 
     def test_missing_header_column_is_fatal(self):
         path = write(self.tmp, "defects.csv", "id,title\nD1,x\n")

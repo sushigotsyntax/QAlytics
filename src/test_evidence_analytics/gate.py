@@ -97,25 +97,56 @@ def evaluate_gate(metrics: dict, config: GateConfig, input_problem_count: int) -
                 f"({labels}" + (f"; {ids}" if ids else "") + ") and cannot be "
                 "ruled out as critical, so the verdict is capped below READY "
                 "until the severity is corrected to a recognised value.")
-        if crit > config.max_open_critical_defects:
+        # Unknown status is gated here too, mirroring unknown severity:
+        # the defect might still be open, so any unknown status caps
+        # the verdict below READY, and a critical defect with unknown
+        # status counts toward this rule's threshold as potentially
+        # open (observed = known-open + potentially-open criticals).
+        unknown_status = defects.get("unknown_status", 0)
+        unknown_status_critical = defects.get("unknown_status_critical", 0)
+        status_note = ""
+        if unknown_status:
+            labels = ", ".join(repr(s) for s in
+                               defects.get("unknown_statuses", [])) or "'unknown'"
+            ids = ", ".join(defects.get("unknown_status_defect_ids", []))
+            status_note = (
+                f" {unknown_status} defect(s) have unrecognised status "
+                f"({labels}" + (f"; {ids}" if ids else "") + ") and cannot be "
+                "ruled out as still open, so the verdict is capped below "
+                "READY until the status is corrected to a recognised value"
+                + (f"; {unknown_status_critical} of them are critical and "
+                   "counted as potentially open against this rule."
+                   if unknown_status_critical else "."))
+        potentially_open_critical = crit + unknown_status_critical
+        if potentially_open_critical > config.max_open_critical_defects:
             outcome = FAIL
-            reason = (f"{crit} open critical defect(s); maximum allowed is "
-                      f"{config.max_open_critical_defects}." + unknown_note)
-        elif unknown:
+            if unknown_status_critical:
+                reason = (
+                    f"{crit} known open critical defect(s) plus "
+                    f"{unknown_status_critical} critical defect(s) with "
+                    "unrecognised status counted as potentially open; "
+                    f"maximum allowed is {config.max_open_critical_defects}."
+                    + unknown_note + status_note)
+            else:
+                reason = (f"{crit} open critical defect(s); maximum allowed is "
+                          f"{config.max_open_critical_defects}." + unknown_note)
+        elif unknown or unknown_status:
             # Never READY, and never a bare "0 critical", while an open
-            # defect's severity is unrecognised: it might be a blocker
-            # under a label this tool does not know.
+            # defect's severity is unrecognised (it might be a blocker
+            # under a label this tool does not know) or any defect's
+            # status is unrecognised (it might still be open).
             outcome = WARN
-            reason = (f"{crit} known open critical defect(s), within the "
-                      f"maximum of {config.max_open_critical_defects}, but"
-                      + unknown_note)
+            reason = (f"{potentially_open_critical} open or potentially open "
+                      "critical defect(s), within the maximum of "
+                      f"{config.max_open_critical_defects}, but"
+                      + unknown_note + status_note)
         else:
             outcome = PASS
             reason = (f"{crit} open critical defect(s); maximum allowed is "
                       f"{config.max_open_critical_defects}.")
         rules.append(RuleResult(
             "G2", "Open critical defects", outcome,
-            crit, config.max_open_critical_defects, reason))
+            potentially_open_critical, config.max_open_critical_defects, reason))
         high = defects["open_high"]
         if high == 0:
             outcome, reason = PASS, "No open high-severity defects."
@@ -244,8 +275,8 @@ def evaluate_gate(metrics: dict, config: GateConfig, input_problem_count: int) -
             "G8", "Input evidence quality", WARN, input_problem_count, 0,
             f"{input_problem_count} input problem(s) were collected during ingestion "
             "(see input_errors); affected rows were skipped, except defects with "
-            "unrecognised severity, which are kept as 'unknown' and gated by G2 "
-            "— never guessed into a known value."))
+            "unrecognised severity or status, which are kept as 'unknown' and "
+            "gated by G2 — never guessed into a known value."))
 
     outcomes = {r.outcome for r in rules}
     if FAIL in outcomes:

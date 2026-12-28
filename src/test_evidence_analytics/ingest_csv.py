@@ -5,14 +5,18 @@ individual bad rows are collected as InputProblems and skipped, so one
 typo does not destroy an otherwise usable evidence file — but the
 problem is always reported and weighed by the release gate.
 
-One exception to "skipped": a defect whose severity label is not
+Two exceptions to "skipped": a defect whose severity label is not
 recognised (after mapping common aliases such as blocker/sev1/P0 — see
-models.DEFECT_SEVERITY_ALIASES). Skipping that row would let an open
-blocker vanish and the gate report "0 critical defects", so the row is
-kept with severity "unknown", the supplied label preserved, an explicit
-InputProblem naming it, and gate rule G2 caps the verdict below READY
-while any such defect is open. Unknown is never guessed into a known
-severity, and never silently dropped either.
+models.DEFECT_SEVERITY_ALIASES), and a defect whose status label is not
+recognised (after mapping common aliases such as new/triaged/fixed/
+won't fix — see models.DEFECT_STATUS_ALIASES). Skipping either row
+would let a possibly-open blocker vanish and the gate report "0
+critical defects", so the row is kept with severity/status "unknown",
+the supplied label preserved, an explicit InputProblem naming it, and
+gate rule G2 caps the verdict below READY (for unknown severity while
+the defect is open; for unknown status unconditionally, with a
+critical unknown-status defect counted as potentially open). Unknown
+is never guessed into a known value, and never silently dropped either.
 """
 
 from __future__ import annotations
@@ -23,7 +27,8 @@ from pathlib import Path
 
 from .errors import InputErrorFatal, InputProblem
 from .models import (DEFECT_SEVERITIES, DEFECT_STATUSES, UNKNOWN_SEVERITY,
-                     Defect, TraceMapping, normalise_severity)
+                     UNKNOWN_STATUS, Defect, TraceMapping,
+                     normalise_severity, normalise_status)
 
 MAX_CSV_BYTES = 5 * 1024 * 1024
 
@@ -68,21 +73,30 @@ def parse_defects_csv(path: str, problems: list[InputProblem]) -> list[Defect]:
     for line_no, row in rows:
         defect_id = row.get("defect_id", "")
         severity_raw = row.get("severity", "")
-        status = row.get("status", "").lower().replace(" ", "_").replace("-", "_")
+        status_raw = row.get("status", "")
         if not defect_id or not row.get("title"):
             problems.append(InputProblem(path, f"line {line_no}",
                                          "defect row needs defect_id and title; row skipped"))
-            continue
-        if status not in DEFECT_STATUSES:
-            problems.append(InputProblem(
-                path, f"line {line_no}",
-                f"defect {defect_id}: status {row.get('status')!r} is not one of "
-                f"{'/'.join(DEFECT_STATUSES)}; row skipped"))
             continue
         if defect_id in seen_ids:
             problems.append(InputProblem(path, f"line {line_no}",
                                          f"duplicate defect_id {defect_id}; later row skipped"))
             continue
+        status = normalise_status(status_raw)
+        if status is None:
+            # Kept, not skipped (see module docstring): an unrecognised
+            # status must not make a possibly-open defect disappear
+            # from the gate's view.
+            status = UNKNOWN_STATUS
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                f"defect {defect_id}: unrecognised status {status_raw!r} "
+                f"(expected {'/'.join(DEFECT_STATUSES)} or a known alias such as "
+                "new/triaged/fixed/verified/done/won't fix/duplicate/invalid); "
+                "row kept with status 'unknown', not skipped or guessed — "
+                "the release gate caps the verdict below READY (rule G2) and "
+                "treats a critical defect with unknown status as "
+                "potentially open"))
         severity = normalise_severity(severity_raw)
         if severity is None:
             # Kept, not skipped (see module docstring): an unrecognised
@@ -104,6 +118,7 @@ def parse_defects_csv(path: str, problems: list[InputProblem]) -> list[Defect]:
             status=status,
             requirement_id=row.get("requirement_id", ""),
             severity_raw="" if severity_raw == severity else severity_raw,
+            status_raw="" if status_raw == status else status_raw,
         ))
     return defects
 

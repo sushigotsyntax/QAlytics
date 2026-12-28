@@ -58,6 +58,27 @@ class VerdictTests(unittest.TestCase):
         g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
         self.assertEqual(g2["outcome"], "pass")
 
+    def test_unknown_status_caps_below_ready(self):
+        # Directly-constructed non-canonical status (bypassing CSV
+        # ingestion) must not read as closed / READY.
+        defects = [Defect("D9", "x", "low", "pending")]
+        gate = verdict_for([passing_run()], defects=defects,
+                           traceability=FULL_TRACE)
+        self.assertEqual(gate["verdict"], "CONDITIONAL")
+        g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
+        self.assertEqual(g2["outcome"], "warn")
+        self.assertIn("pending", g2["reason"])
+        self.assertIn("D9", g2["reason"])
+
+    def test_critical_unknown_status_not_ready(self):
+        defects = [Defect("D9", "x", "critical", "unknown",
+                          status_raw="pending")]
+        gate = verdict_for([passing_run()], defects=defects,
+                           traceability=FULL_TRACE)
+        self.assertEqual(gate["verdict"], "NOT READY")
+        g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
+        self.assertEqual(g2["outcome"], "fail")
+
     def test_not_ready_on_low_pass_rate(self):
         run = make_run("r1", [("a", "passed"), ("b", "failed"), ("c", "failed")])
         gate = verdict_for([run], defects=NO_DEFECTS, traceability=[TraceMapping("R", "", "a")])

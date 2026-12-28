@@ -17,8 +17,9 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 
-from .models import (DEFECT_SEVERITIES, UNKNOWN_SEVERITY, Evidence, Run,
-                     TestStatus, severity_rank)
+from .models import (DEFECT_SEVERITIES, DEFECT_STATUSES, UNKNOWN_SEVERITY,
+                     UNKNOWN_STATUS, Evidence, Run, TestStatus,
+                     severity_rank)
 
 SLOWEST_LIMIT = 10
 
@@ -160,12 +161,30 @@ def defect_metrics(evidence: Evidence) -> dict | None:
     def bucket(d) -> str:
         return d.severity if d.severity in DEFECT_SEVERITIES else UNKNOWN_SEVERITY
 
+    # Same reconciliation for status: any non-canonical status is
+    # bucketed as "unknown" in by_status (supplied label preserved
+    # per-defect). Unknown-status defects are neither counted open
+    # nor assumed closed; they are reported additively below and
+    # gated as potentially open (gate G2).
+    def status_bucket(d) -> str:
+        return d.status if d.status in DEFECT_STATUSES else UNKNOWN_STATUS
+
     by_severity = Counter(bucket(d) for d in evidence.defects)
-    by_status = Counter(d.status for d in evidence.defects)
+    by_status = Counter(status_bucket(d) for d in evidence.defects)
     open_defects = [d for d in evidence.defects if d.is_open]
     open_by_severity = Counter(bucket(d) for d in open_defects)
     open_unknown = [d for d in open_defects if d.severity_is_unknown]
+    unknown_status = [d for d in evidence.defects if d.status_is_unknown]
+    unknown_status_critical = [d for d in unknown_status
+                               if bucket(d) == "critical"]
     severity_keys = (*DEFECT_SEVERITIES, UNKNOWN_SEVERITY)
+
+    def defect_row(d) -> dict:
+        return {"defect_id": d.defect_id, "title": d.title,
+                "severity": d.severity, "severity_raw": d.severity_raw,
+                "status": status_bucket(d), "status_raw": d.status_raw,
+                "requirement_id": d.requirement_id}
+
     return {
         "total": len(evidence.defects),
         "by_severity": {s: by_severity.get(s, 0) for s in severity_keys},
@@ -177,11 +196,20 @@ def defect_metrics(evidence: Evidence) -> dict | None:
         "open_unknown_severity": len(open_unknown),
         "open_unknown_severities": sorted({d.severity_label for d in open_unknown}),
         "open_unknown_defect_ids": sorted(d.defect_id for d in open_unknown),
+        "unknown_status": len(unknown_status),
+        "unknown_statuses": sorted({d.status_label for d in unknown_status}),
+        "unknown_status_defect_ids": sorted(d.defect_id for d in unknown_status),
+        "unknown_status_critical": len(unknown_status_critical),
+        "unknown_status_critical_defect_ids": sorted(
+            d.defect_id for d in unknown_status_critical),
         "open_defects": [
-            {"defect_id": d.defect_id, "title": d.title, "severity": d.severity,
-             "severity_raw": d.severity_raw,
-             "status": d.status, "requirement_id": d.requirement_id}
+            defect_row(d)
             for d in sorted(open_defects,
+                            key=lambda d: (severity_rank(d.severity), d.defect_id))
+        ],
+        "unknown_status_defects": [
+            defect_row(d)
+            for d in sorted(unknown_status,
                             key=lambda d: (severity_rank(d.severity), d.defect_id))
         ],
     }

@@ -88,6 +88,33 @@ class CliTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(first, second)
 
 
+class UnknownStatusSurfaceTests(TempDirMixin, unittest.TestCase):
+    def test_unknown_status_in_json_and_html(self):
+        path = write(self.tmp, "run.xml", PASSING)
+        defects = write(self.tmp, "defects.csv",
+                        "defect_id,title,severity,status\n"
+                        "D1,Payments down,critical,pending\n")
+        trace = write(self.tmp, "trace.csv",
+                      "requirement_id,test_id\nREQ-1,C0::test_0\n")
+        html_out = f"{self.tmp}/report.html"
+        json_out = f"{self.tmp}/report.json"
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = main(["--junit", path, "--defects", defects,
+                         "--traceability", trace, "--html-out", html_out,
+                         "--json-out", json_out])
+        self.assertEqual(code, 0)
+        report = json.loads(Path(json_out).read_text(encoding="utf-8"))
+        self.assertEqual(report["gate"]["verdict"], "NOT READY")
+        d = report["metrics"]["defects"]
+        self.assertEqual(d["by_status"], {"unknown": 1})
+        self.assertEqual(d["unknown_status"], 1)
+        self.assertEqual(d["unknown_statuses"], ["pending"])
+        html = Path(html_out).read_text(encoding="utf-8")
+        self.assertIn("unknown status", html)
+        self.assertIn("pending", html)
+        self.assertIn("unrecognised status", html)
+
+
 class HtmlEscapingTests(TempDirMixin, unittest.TestCase):
     def test_malicious_strings_are_escaped_everywhere(self):
         evil = '<script>alert("x")</script>'

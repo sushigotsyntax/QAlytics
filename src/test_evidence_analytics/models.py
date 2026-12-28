@@ -47,12 +47,19 @@ class Defect:
     # when the supplied label was not recognised (never silently dropped
     # or guessed into a known severity — see ingest_csv / gate G2).
     severity: str
-    status: str  # open | in_progress | reopened | resolved | closed
+    # Canonical status: open | in_progress | reopened (open side) or
+    # resolved | closed (closed side), or "unknown" when the supplied
+    # label was not recognised (never silently dropped or guessed into
+    # a known status — see ingest_csv / gate G2).
+    status: str
     requirement_id: str = ""
     # Severity label exactly as supplied, when it differed from the
     # canonical value (an alias such as "blocker", or an unrecognised
     # label such as "weird"); "" when supplied canonically / unknown.
     severity_raw: str = ""
+    # Status label exactly as supplied, same convention as severity_raw
+    # (an alias such as "New"/"won't fix", or unrecognised "pending").
+    status_raw: str = ""
 
     @property
     def is_open(self) -> bool:
@@ -69,11 +76,61 @@ class Defect:
         """Label to name in warnings: the supplied label if we have it."""
         return self.severity_raw or self.severity or "(blank)"
 
+    @property
+    def status_is_unknown(self) -> bool:
+        # Any non-canonical value counts, not just the "unknown"
+        # sentinel, so directly-constructed Defects are gated too.
+        # Unknown is neither known-open (is_open stays False) nor
+        # known-closed: metrics/gate treat it as potentially open.
+        return self.status not in DEFECT_STATUSES
+
+    @property
+    def status_label(self) -> str:
+        """Label to name in warnings: the supplied label if we have it."""
+        return self.status_raw or self.status or "(blank)"
+
 
 OPEN_DEFECT_STATUSES = frozenset({"open", "in_progress", "reopened"})
 DEFECT_SEVERITIES = ("critical", "high", "medium", "low")
 UNKNOWN_SEVERITY = "unknown"
 DEFECT_STATUSES = ("open", "in_progress", "reopened", "resolved", "closed")
+UNKNOWN_STATUS = "unknown"
+
+# Common status vocabularies from other trackers, mapped onto the
+# canonical statuses. Keys are normalised (lower-case, everything
+# non-alphanumeric removed — spaces, hyphens, underscores, apostrophes)
+# before lookup, so "In Progress", "in-progress", "IN_PROGRESS" all hit
+# "inprogress" and "won't fix" / "wontfix" both hit "wontfix".
+# Open side (counts as open): open, in_progress, reopened. Closed side
+# (does not): resolved, closed. "fixed" lands on resolved (fix applied,
+# awaiting verification — still not open, matching resolved semantics);
+# verified/done and the closed-ish wontfix/duplicate/invalid land on
+# closed. Anything not canonical and not listed here is NOT guessed:
+# it is kept as UNKNOWN_STATUS and gated explicitly (gate rule G2),
+# because an unrecognised status might mean the defect is still open.
+DEFECT_STATUS_ALIASES = {
+    # Open side.
+    "open": "open",
+    "new": "open",
+    "triaged": "open",
+    "inprogress": "in_progress",
+    "reopened": "reopened",
+    # Closed side.
+    "resolved": "resolved",
+    "fixed": "resolved",
+    "closed": "closed",
+    "verified": "closed",
+    "done": "closed",
+    "wontfix": "closed",
+    "duplicate": "closed",
+    "invalid": "closed",
+}
+
+
+def normalise_status(raw: str) -> str | None:
+    """Canonical status for a supplied label, or None if unrecognised."""
+    key = "".join(ch for ch in raw.strip().lower() if ch.isalnum())
+    return DEFECT_STATUS_ALIASES.get(key)
 
 # Common severity vocabularies from other trackers, mapped onto the
 # canonical scale. Keys are normalised (lower-case, spaces/hyphens/
