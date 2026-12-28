@@ -75,6 +75,24 @@ class DefectMetricsTests(unittest.TestCase):
         self.assertEqual([d["defect_id"] for d in result["open_defects"]],
                          ["D1", "D2", "D5"])  # severity order
 
+    def test_unknown_severity_bucketed_counted_and_sorted(self):
+        defects = [
+            Defect("D1", "a", "high", "open"),
+            Defect("D2", "b", "unknown", "open", severity_raw="weird"),
+            Defect("D3", "c", "critical", "open"),
+            Defect("D4", "d", "unknown", "closed", severity_raw="odd"),
+        ]
+        result = defect_metrics(make_evidence([make_run("r1", [])], defects=defects))
+        self.assertEqual(result["by_severity"]["unknown"], 2)
+        self.assertEqual(sum(result["by_severity"].values()), result["total"])
+        self.assertEqual(result["open_unknown_severity"], 1)
+        self.assertEqual(result["open_unknown_severities"], ["weird"])
+        self.assertEqual(result["open_unknown_defect_ids"], ["D2"])
+        # Unknown surfaces just below known critical, above high.
+        self.assertEqual([d["defect_id"] for d in result["open_defects"]],
+                         ["D3", "D2", "D1"])
+        self.assertEqual(result["open_defects"][1]["severity_raw"], "weird")
+
     def test_no_defects_supplied_is_none(self):
         self.assertIsNone(defect_metrics(make_evidence([make_run("r1", [])])))
 

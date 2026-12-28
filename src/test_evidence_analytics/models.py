@@ -43,18 +43,92 @@ class Run:
 class Defect:
     defect_id: str
     title: str
-    severity: str  # critical | high | medium | low (normalised, lower-case)
+    # Canonical severity: critical | high | medium | low, or "unknown"
+    # when the supplied label was not recognised (never silently dropped
+    # or guessed into a known severity — see ingest_csv / gate G2).
+    severity: str
     status: str  # open | in_progress | reopened | resolved | closed
     requirement_id: str = ""
+    # Severity label exactly as supplied, when it differed from the
+    # canonical value (an alias such as "blocker", or an unrecognised
+    # label such as "weird"); "" when supplied canonically / unknown.
+    severity_raw: str = ""
 
     @property
     def is_open(self) -> bool:
         return self.status in OPEN_DEFECT_STATUSES
 
+    @property
+    def severity_is_unknown(self) -> bool:
+        # Any non-canonical value counts, not just the "unknown"
+        # sentinel, so directly-constructed Defects are gated too.
+        return self.severity not in DEFECT_SEVERITIES
+
+    @property
+    def severity_label(self) -> str:
+        """Label to name in warnings: the supplied label if we have it."""
+        return self.severity_raw or self.severity or "(blank)"
+
 
 OPEN_DEFECT_STATUSES = frozenset({"open", "in_progress", "reopened"})
 DEFECT_SEVERITIES = ("critical", "high", "medium", "low")
+UNKNOWN_SEVERITY = "unknown"
 DEFECT_STATUSES = ("open", "in_progress", "reopened", "resolved", "closed")
+
+# Common severity vocabularies from other trackers, mapped onto the
+# canonical scale. Keys are normalised (lower-case, spaces/hyphens/
+# underscores removed) before lookup, so "Sev-1", "sev 1" and "SEV1"
+# all hit "sev1". The mapping is deliberately fail-safe at the top end:
+# a label a tracker uses for its most severe defects ("blocker", "P0",
+# "sev1") lands on critical, never on something the gate tolerates.
+# Anything not canonical and not listed here is NOT guessed: it is kept
+# as UNKNOWN_SEVERITY and gated explicitly (gate rule G2).
+DEFECT_SEVERITY_ALIASES = {
+    # Jira/Bugzilla-style scale: blocker > critical > major > normal
+    # > minor > trivial.
+    "blocker": "critical",
+    "blocking": "critical",
+    "crit": "critical",
+    "major": "high",
+    "normal": "medium",
+    "moderate": "medium",
+    "minor": "low",
+    "trivial": "low",
+    # Numbered severity scales, 1 = most severe.
+    "sev1": "critical",
+    "sev2": "high",
+    "sev3": "medium",
+    "sev4": "low",
+    "severity1": "critical",
+    "severity2": "high",
+    "severity3": "medium",
+    "severity4": "low",
+    # P-scale labels found in the severity column of some exports,
+    # 0 = most severe. (Severity and priority are different things —
+    # see docs/learning/04-jira-for-testers.md — but a P0 written in
+    # the severity column plainly means "most severe", and mapping it
+    # to critical errs toward NOT READY, never toward a false READY.)
+    "p0": "critical",
+    "p1": "high",
+    "p2": "medium",
+    "p3": "low",
+}
+
+
+def normalise_severity(raw: str) -> str | None:
+    """Canonical severity for a supplied label, or None if unrecognised."""
+    key = "".join(ch for ch in raw.strip().lower() if ch.isalnum())
+    if key in DEFECT_SEVERITIES:
+        return key
+    return DEFECT_SEVERITY_ALIASES.get(key)
+
+
+def severity_rank(severity: str) -> float:
+    """Sort rank, most severe first. Unknown sits just below known
+    critical (it might be one) and above high, so it surfaces."""
+    if severity in DEFECT_SEVERITIES:
+        return float(DEFECT_SEVERITIES.index(severity))
+    return 0.5
 
 
 @dataclass(frozen=True)

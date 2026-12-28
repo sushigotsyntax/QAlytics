@@ -17,7 +17,8 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 
-from .models import DEFECT_SEVERITIES, Evidence, Run, TestStatus
+from .models import (DEFECT_SEVERITIES, UNKNOWN_SEVERITY, Evidence, Run,
+                     TestStatus, severity_rank)
 
 SLOWEST_LIMIT = 10
 
@@ -152,23 +153,36 @@ def failure_clusters(runs: list[Run]) -> list[dict]:
 def defect_metrics(evidence: Evidence) -> dict | None:
     if evidence.defects is None:
         return None
-    by_severity = Counter(d.severity for d in evidence.defects)
+    # Any non-canonical severity is bucketed as "unknown" (with its
+    # supplied label preserved per-defect), so the severity counts
+    # always reconcile with the total and an unrecognised label can
+    # never masquerade as "0 critical".
+    def bucket(d) -> str:
+        return d.severity if d.severity in DEFECT_SEVERITIES else UNKNOWN_SEVERITY
+
+    by_severity = Counter(bucket(d) for d in evidence.defects)
     by_status = Counter(d.status for d in evidence.defects)
     open_defects = [d for d in evidence.defects if d.is_open]
-    open_by_severity = Counter(d.severity for d in open_defects)
+    open_by_severity = Counter(bucket(d) for d in open_defects)
+    open_unknown = [d for d in open_defects if d.severity_is_unknown]
+    severity_keys = (*DEFECT_SEVERITIES, UNKNOWN_SEVERITY)
     return {
         "total": len(evidence.defects),
-        "by_severity": {s: by_severity.get(s, 0) for s in DEFECT_SEVERITIES},
+        "by_severity": {s: by_severity.get(s, 0) for s in severity_keys},
         "by_status": dict(sorted(by_status.items())),
         "open_total": len(open_defects),
-        "open_by_severity": {s: open_by_severity.get(s, 0) for s in DEFECT_SEVERITIES},
+        "open_by_severity": {s: open_by_severity.get(s, 0) for s in severity_keys},
         "open_critical": open_by_severity.get("critical", 0),
         "open_high": open_by_severity.get("high", 0),
+        "open_unknown_severity": len(open_unknown),
+        "open_unknown_severities": sorted({d.severity_label for d in open_unknown}),
+        "open_unknown_defect_ids": sorted(d.defect_id for d in open_unknown),
         "open_defects": [
             {"defect_id": d.defect_id, "title": d.title, "severity": d.severity,
+             "severity_raw": d.severity_raw,
              "status": d.status, "requirement_id": d.requirement_id}
             for d in sorted(open_defects,
-                            key=lambda d: (DEFECT_SEVERITIES.index(d.severity), d.defect_id))
+                            key=lambda d: (severity_rank(d.severity), d.defect_id))
         ],
     }
 

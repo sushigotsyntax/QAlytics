@@ -4,6 +4,15 @@ A missing/invalid header is fatal (the file is not what it claims to be);
 individual bad rows are collected as InputProblems and skipped, so one
 typo does not destroy an otherwise usable evidence file — but the
 problem is always reported and weighed by the release gate.
+
+One exception to "skipped": a defect whose severity label is not
+recognised (after mapping common aliases such as blocker/sev1/P0 — see
+models.DEFECT_SEVERITY_ALIASES). Skipping that row would let an open
+blocker vanish and the gate report "0 critical defects", so the row is
+kept with severity "unknown", the supplied label preserved, an explicit
+InputProblem naming it, and gate rule G2 caps the verdict below READY
+while any such defect is open. Unknown is never guessed into a known
+severity, and never silently dropped either.
 """
 
 from __future__ import annotations
@@ -13,7 +22,8 @@ import io
 from pathlib import Path
 
 from .errors import InputErrorFatal, InputProblem
-from .models import DEFECT_SEVERITIES, DEFECT_STATUSES, Defect, TraceMapping
+from .models import (DEFECT_SEVERITIES, DEFECT_STATUSES, UNKNOWN_SEVERITY,
+                     Defect, TraceMapping, normalise_severity)
 
 MAX_CSV_BYTES = 5 * 1024 * 1024
 
@@ -57,17 +67,11 @@ def parse_defects_csv(path: str, problems: list[InputProblem]) -> list[Defect]:
     seen_ids: set[str] = set()
     for line_no, row in rows:
         defect_id = row.get("defect_id", "")
-        severity = row.get("severity", "").lower()
+        severity_raw = row.get("severity", "")
         status = row.get("status", "").lower().replace(" ", "_").replace("-", "_")
         if not defect_id or not row.get("title"):
             problems.append(InputProblem(path, f"line {line_no}",
                                          "defect row needs defect_id and title; row skipped"))
-            continue
-        if severity not in DEFECT_SEVERITIES:
-            problems.append(InputProblem(
-                path, f"line {line_no}",
-                f"defect {defect_id}: severity {row.get('severity')!r} is not one of "
-                f"{'/'.join(DEFECT_SEVERITIES)}; row skipped"))
             continue
         if status not in DEFECT_STATUSES:
             problems.append(InputProblem(
@@ -79,6 +83,19 @@ def parse_defects_csv(path: str, problems: list[InputProblem]) -> list[Defect]:
             problems.append(InputProblem(path, f"line {line_no}",
                                          f"duplicate defect_id {defect_id}; later row skipped"))
             continue
+        severity = normalise_severity(severity_raw)
+        if severity is None:
+            # Kept, not skipped (see module docstring): an unrecognised
+            # severity must not make a possibly-critical open defect
+            # disappear from the gate's view.
+            severity = UNKNOWN_SEVERITY
+            problems.append(InputProblem(
+                path, f"line {line_no}",
+                f"defect {defect_id}: unrecognised severity {severity_raw!r} "
+                f"(expected {'/'.join(DEFECT_SEVERITIES)} or a known alias such as "
+                "blocker/major/minor/sev1-sev4/P0-P3); row kept with severity "
+                "'unknown', not skipped or guessed — while it is open the "
+                "release gate caps the verdict below READY (rule G2)"))
         seen_ids.add(defect_id)
         defects.append(Defect(
             defect_id=defect_id,
@@ -86,6 +103,7 @@ def parse_defects_csv(path: str, problems: list[InputProblem]) -> list[Defect]:
             severity=severity,
             status=status,
             requirement_id=row.get("requirement_id", ""),
+            severity_raw="" if severity_raw == severity else severity_raw,
         ))
     return defects
 

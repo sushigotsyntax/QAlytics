@@ -1,5 +1,13 @@
 """JUnit XML ingestion: one file = one run.
 
+Nested ``testsuite`` elements (some producers nest suites inside suites,
+or wrap them in a nested ``testsuites``) are recursed into. Suite-level
+aggregate attributes (``tests=``, ``failures=`` …) are never used for
+counting: every ``testcase`` element in the document is counted exactly
+once, wherever it sits, so a parent suite whose aggregates already
+include its nested children cannot double-count them — and a failing
+test in a nested suite cannot be silently dropped either.
+
 Security: any document containing a DOCTYPE or ENTITY declaration is
 rejected before parsing (XXE / billion-laughs defence; the standard
 library parser does not resolve external entities, but internal entity
@@ -54,11 +62,7 @@ def parse_junit_file(path: str, problems: list[InputProblem]) -> Run:
     except ET.ParseError as exc:
         raise InputErrorFatal(f"JUnit file {path} is not well-formed XML: {exc}") from exc
 
-    if root.tag == "testsuite":
-        suites = [root]
-    elif root.tag == "testsuites":
-        suites = root.findall("testsuite")
-    else:
+    if root.tag not in ("testsuite", "testsuites"):
         raise InputErrorFatal(
             f"JUnit file {path} has root element <{root.tag}>; expected <testsuites> or <testsuite>"
         )
@@ -66,39 +70,64 @@ def parse_junit_file(path: str, problems: list[InputProblem]) -> Run:
     suite_names: list[str] = []
     timestamp: str | None = None
     results: list[TestResult] = []
-    for suite in suites:
+
+    def register_suite(suite: ET.Element) -> str:
+        nonlocal timestamp
         name = (suite.get("name") or "").strip()
         if name and name not in suite_names:
             suite_names.append(name)
         if timestamp is None and suite.get("timestamp"):
             timestamp = suite.get("timestamp", "").strip() or None
-        for testcase in suite.findall("testcase"):
-            test_name = (testcase.get("name") or "").strip()
-            if not test_name:
-                problems.append(InputProblem(
-                    source=path, location=f"testsuite '{name or '?'}'",
-                    message="testcase without a name attribute was skipped",
-                ))
-                continue
-            duration = 0.0
-            raw_time = testcase.get("time")
-            if raw_time not in (None, ""):
-                try:
-                    duration = max(0.0, float(raw_time))
-                except ValueError:
-                    problems.append(InputProblem(
-                        source=path, location=f"testcase '{test_name}'",
-                        message=f"unparseable time attribute {raw_time!r}; treated as 0",
-                    ))
-            status, failure_type, failure_message = _status_of(testcase)
-            results.append(TestResult(
-                name=test_name,
-                classname=(testcase.get("classname") or "").strip(),
-                status=status,
-                duration_seconds=duration,
-                failure_type=failure_type,
-                failure_message=failure_message,
+        return name
+
+    def record(testcase: ET.Element, suite_name: str) -> None:
+        test_name = (testcase.get("name") or "").strip()
+        if not test_name:
+            problems.append(InputProblem(
+                source=path, location=f"testsuite '{suite_name or '?'}'",
+                message="testcase without a name attribute was skipped",
             ))
+            return
+        duration = 0.0
+        raw_time = testcase.get("time")
+        if raw_time not in (None, ""):
+            try:
+                duration = max(0.0, float(raw_time))
+            except ValueError:
+                problems.append(InputProblem(
+                    source=path, location=f"testcase '{test_name}'",
+                    message=f"unparseable time attribute {raw_time!r}; treated as 0",
+                ))
+        status, failure_type, failure_message = _status_of(testcase)
+        results.append(TestResult(
+            name=test_name,
+            classname=(testcase.get("classname") or "").strip(),
+            status=status,
+            duration_seconds=duration,
+            failure_type=failure_type,
+            failure_message=failure_message,
+        ))
+
+    def walk(element: ET.Element, suite_name: str) -> None:
+        """Document-order walk, recursing into nested testsuite /
+        testsuites elements. Each testcase element is visited once
+        (it has exactly one parent), so nested suites are neither
+        dropped nor double-counted via parent aggregate attributes,
+        which are never used for counting."""
+        for child in element:
+            if child.tag == "testsuite":
+                walk(child, register_suite(child))
+            elif child.tag == "testsuites":
+                walk(child, suite_name)
+            elif child.tag == "testcase":
+                record(child, suite_name)
+            # Anything else (properties, system-out, ...) carries no
+            # test evidence and is ignored, as before.
+
+    if root.tag == "testsuite":
+        walk(root, register_suite(root))
+    else:
+        walk(root, "")
 
     if not results:
         problems.append(InputProblem(

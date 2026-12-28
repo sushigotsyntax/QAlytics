@@ -11,13 +11,13 @@ requirements in the demo data.
 
 | ID | Requirement |
 |---|---|
-| TEA-FR-01 | Ingest one or more JUnit XML files; each file is one run, supplied oldest first, and the last file is the latest run. |
+| TEA-FR-01 | Ingest one or more JUnit XML files; each file is one run, supplied oldest first, and the last file is the latest run. Nested `testsuite` elements are recursed into and every `testcase` element is counted exactly once (suite aggregate attributes are never used for counting). |
 | TEA-FR-02 | Derive each run's label from its file name (suite names repeat across runs) and its timestamp/suite names from `testsuite` attributes when present. |
-| TEA-FR-03 | Ingest a defects CSV (`defect_id,title,severity,status[,requirement_id]`) with severity/status validation. |
+| TEA-FR-03 | Ingest a defects CSV (`defect_id,title,severity,status[,requirement_id]`) with severity/status validation. Common severity aliases (blocker/major/minor/trivial, sev1–sev4, P0–P3) map onto critical/high/medium/low with the supplied label preserved; an unrecognised severity is kept as `unknown` (never skipped or guessed), reported by name, and caps the gate verdict below READY while the defect is open. |
 | TEA-FR-04 | Ingest a requirements-traceability CSV (`requirement_id,test_id[,requirement_title]`) mapping requirements to tests. |
 | TEA-FR-05 | Collect row/element-level input problems instead of crashing where safe, and surface every one in the output. Missing headers, malformed XML and unreadable files are fatal with a clear message. |
 | TEA-FR-06 | Report totals (passed/failed/error/skipped), pass rate with an explicit denominator, per-run trend, flaky tests across runs, slowest tests in the latest run, and failure clusters. |
-| TEA-FR-07 | Report defect counts by severity/status and the open critical/high counts. |
+| TEA-FR-07 | Report defect counts by severity/status (including an `unknown` severity bucket so counts reconcile) and the open critical/high/unknown-severity counts. |
 | TEA-FR-08 | Report requirement coverage plus uncovered, failing-only and skipped-only requirements. |
 | TEA-FR-09 | Evaluate a configurable release-readiness gate producing READY / CONDITIONAL / NOT READY, with an explicit reason for every rule evaluated. |
 | TEA-FR-10 | Emit a machine-readable JSON summary with stable keys and a standalone HTML report with no external assets. |

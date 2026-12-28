@@ -86,12 +86,36 @@ def evaluate_gate(metrics: dict, config: GateConfig, input_problem_count: int) -
             "No defects file was supplied, so open high defects cannot be ruled out."))
     else:
         crit = defects["open_critical"]
+        unknown = defects.get("open_unknown_severity", 0)
+        unknown_note = ""
+        if unknown:
+            labels = ", ".join(repr(s) for s in
+                               defects.get("open_unknown_severities", [])) or "'unknown'"
+            ids = ", ".join(defects.get("open_unknown_defect_ids", []))
+            unknown_note = (
+                f" {unknown} open defect(s) have unrecognised severity "
+                f"({labels}" + (f"; {ids}" if ids else "") + ") and cannot be "
+                "ruled out as critical, so the verdict is capped below READY "
+                "until the severity is corrected to a recognised value.")
+        if crit > config.max_open_critical_defects:
+            outcome = FAIL
+            reason = (f"{crit} open critical defect(s); maximum allowed is "
+                      f"{config.max_open_critical_defects}." + unknown_note)
+        elif unknown:
+            # Never READY, and never a bare "0 critical", while an open
+            # defect's severity is unrecognised: it might be a blocker
+            # under a label this tool does not know.
+            outcome = WARN
+            reason = (f"{crit} known open critical defect(s), within the "
+                      f"maximum of {config.max_open_critical_defects}, but"
+                      + unknown_note)
+        else:
+            outcome = PASS
+            reason = (f"{crit} open critical defect(s); maximum allowed is "
+                      f"{config.max_open_critical_defects}.")
         rules.append(RuleResult(
-            "G2", "Open critical defects",
-            PASS if crit <= config.max_open_critical_defects else FAIL,
-            crit, config.max_open_critical_defects,
-            f"{crit} open critical defect(s); maximum allowed is "
-            f"{config.max_open_critical_defects}."))
+            "G2", "Open critical defects", outcome,
+            crit, config.max_open_critical_defects, reason))
         high = defects["open_high"]
         if high == 0:
             outcome, reason = PASS, "No open high-severity defects."
@@ -219,7 +243,9 @@ def evaluate_gate(metrics: dict, config: GateConfig, input_problem_count: int) -
         rules.append(RuleResult(
             "G8", "Input evidence quality", WARN, input_problem_count, 0,
             f"{input_problem_count} input problem(s) were collected during ingestion "
-            "(see input_errors); the affected evidence was skipped, not guessed."))
+            "(see input_errors); affected rows were skipped, except defects with "
+            "unrecognised severity, which are kept as 'unknown' and gated by G2 "
+            "— never guessed into a known value."))
 
     outcomes = {r.outcome for r in rules}
     if FAIL in outcomes:

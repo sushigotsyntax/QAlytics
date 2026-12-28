@@ -1,7 +1,11 @@
 import unittest
 
 from helpers import TempDirMixin, junit_xml, write
+from test_evidence_analytics.config import GateConfig
 from test_evidence_analytics.errors import InputErrorFatal
+from test_evidence_analytics.gate import evaluate_gate
+from test_evidence_analytics.metrics import compute_metrics
+from test_evidence_analytics.models import Evidence, TraceMapping
 from test_evidence_analytics.ingest_csv import (
     parse_defects_csv,
     parse_traceability_csv,
@@ -28,6 +32,52 @@ class JUnitIngestTests(TempDirMixin, unittest.TestCase):
                          [TestStatus.PASSED, TestStatus.FAILED,
                           TestStatus.ERROR, TestStatus.SKIPPED])
         self.assertEqual(run.results[0].test_id, "pkg.Suite::test_ok")
+
+    def test_nested_testsuite_failure_counted_once_and_gates(self):
+        # Regression: a failing test in a nested suite used to be
+        # invisible, yielding 100% pass / READY. Parent aggregates
+        # already include the nested child and must not double-count.
+        path = write(self.tmp, "nested.xml",
+                     '<testsuites tests="2" failures="1">'
+                     '<testsuite name="outer" tests="2" failures="1">'
+                     '<testcase classname="C" name="ok"/>'
+                     '<testsuite name="inner" tests="1" failures="1">'
+                     '<testcase classname="C" name="bad">'
+                     '<failure message="boom"/></testcase>'
+                     "</testsuite></testsuite></testsuites>")
+        problems = []
+        run = parse_junit_file(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual([(r.name, r.status) for r in run.results],
+                         [("ok", TestStatus.PASSED), ("bad", TestStatus.FAILED)])
+        self.assertEqual(run.suite_names, ("outer", "inner"))
+        evidence = Evidence(runs=[run], defects=[],
+                            traceability=[TraceMapping("REQ-1", "", "C::ok")],
+                            problems=problems)
+        metrics = compute_metrics(evidence)
+        self.assertEqual(metrics["latest_run"]["failed"], 1)
+        self.assertEqual(metrics["latest_run"]["pass_rate"], 0.5)
+        gate = evaluate_gate(metrics, GateConfig(), len(problems))
+        self.assertNotEqual(gate["verdict"], "READY")
+        self.assertEqual(gate["verdict"], "NOT READY")
+
+    def test_deeply_nested_and_wrapped_suites_each_testcase_once(self):
+        path = write(self.tmp, "deep.xml",
+                     '<testsuite name="root" tests="99" failures="99">'
+                     '<testcase classname="C" name="a"/>'
+                     "<testsuites>"
+                     '<testsuite name="mid" tests="99">'
+                     '<testcase classname="C" name="b"/>'
+                     '<testsuite name="leaf">'
+                     '<testcase classname="C" name="c">'
+                     '<error message="x"/></testcase>'
+                     "</testsuite></testsuite></testsuites>"
+                     '<testcase classname="C" name="d"/>'
+                     "</testsuite>")
+        run = parse_junit_file(path, [])
+        self.assertEqual([r.name for r in run.results], ["a", "b", "c", "d"])
+        self.assertEqual(run.suite_names, ("root", "mid", "leaf"))
+        self.assertEqual(run.results[2].status, TestStatus.ERROR)
 
     def test_single_testsuite_root_accepted(self):
         path = write(self.tmp, "one.xml",
@@ -108,15 +158,92 @@ class CsvIngestTests(TempDirMixin, unittest.TestCase):
         path = write(self.tmp, "defects.csv",
                      "defect_id,title,severity,status\n"
                      "D1,Ok,high,open\n"
-                     "D2,Bad severity,blocker,open\n"
+                     "D2,Blocker alias,blocker,open\n"
                      "D3,Bad status,low,pending\n"
                      "D1,Duplicate,low,open\n"
                      ",No id,low,open\n")
         problems = []
         defects = parse_defects_csv(path, problems)
-        self.assertEqual([d.defect_id for d in defects], ["D1"])
-        self.assertEqual(len(problems), 4)
+        # "blocker" is a recognised alias for critical, not a bad row.
+        self.assertEqual([d.defect_id for d in defects], ["D1", "D2"])
+        self.assertEqual(defects[1].severity, "critical")
+        self.assertEqual(len(problems), 3)
         self.assertTrue(all(p.source == path for p in problems))
+
+    def test_blocker_alias_is_open_critical_and_not_ready(self):
+        # Regression: severity "blocker" used to be skipped, so the
+        # gate reported "0 critical defects" for an open blocker.
+        junit = write(self.tmp, "run.xml", junit_xml(
+            [("C", f"t{i}", "passed", 0.1, "") for i in range(20)]))
+        path = write(self.tmp, "defects.csv",
+                     "defect_id,title,severity,status\n"
+                     "D1,Payments down,blocker,open\n")
+        problems = []
+        run = parse_junit_file(junit, problems)
+        defects = parse_defects_csv(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual(defects[0].severity, "critical")
+        self.assertEqual(defects[0].severity_raw, "blocker")
+        evidence = Evidence(runs=[run], defects=defects,
+                            traceability=[TraceMapping("REQ-1", "", "C::t0")],
+                            problems=problems)
+        metrics = compute_metrics(evidence)
+        self.assertEqual(metrics["defects"]["open_critical"], 1)
+        gate = evaluate_gate(metrics, GateConfig(), len(problems))
+        self.assertEqual(gate["verdict"], "NOT READY")
+        g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
+        self.assertEqual(g2["outcome"], "fail")
+
+    def test_severity_aliases_mapped(self):
+        cases = {
+            "BLOCKER": "critical", "major": "high", "normal": "medium",
+            "moderate": "medium", "minor": "low", "trivial": "low",
+            "sev1": "critical", "Sev-2": "high", "sev 3": "medium",
+            "SEV4": "low", "P0": "critical", "p1": "high",
+            "P2": "medium", "p3": "low",
+            "critical": "critical", "High": "high",
+        }
+        rows = "".join(f"D{i},x,{label},open\n"
+                       for i, label in enumerate(cases))
+        path = write(self.tmp, "defects.csv",
+                     "defect_id,title,severity,status\n" + rows)
+        problems = []
+        defects = parse_defects_csv(path, problems)
+        self.assertEqual(problems, [])
+        self.assertEqual([d.severity for d in defects], list(cases.values()))
+
+    def test_unknown_open_severity_kept_named_and_caps_verdict(self):
+        # Regression: an unrecognised open severity must never vanish
+        # into "0 critical defects" / READY.
+        junit = write(self.tmp, "run.xml", junit_xml(
+            [("C", f"t{i}", "passed", 0.1, "") for i in range(20)]))
+        path = write(self.tmp, "defects.csv",
+                     "defect_id,title,severity,status\n"
+                     "D1,Mystery defect,weird,open\n")
+        problems = []
+        run = parse_junit_file(junit, problems)
+        defects = parse_defects_csv(path, problems)
+        self.assertEqual(len(defects), 1)  # kept, not skipped
+        self.assertEqual(defects[0].severity, "unknown")
+        self.assertEqual(defects[0].severity_raw, "weird")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("weird", problems[0].message)
+        self.assertIn("D1", problems[0].message)
+        evidence = Evidence(runs=[run], defects=defects,
+                            traceability=[TraceMapping("REQ-1", "", "C::t0")],
+                            problems=problems)
+        metrics = compute_metrics(evidence)
+        self.assertEqual(metrics["defects"]["open_critical"], 0)
+        self.assertEqual(metrics["defects"]["open_unknown_severity"], 1)
+        self.assertEqual(metrics["defects"]["open_unknown_severities"], ["weird"])
+        # Cap must come from G2 itself, not only the G8 input warning:
+        # evaluate with an input-problem count of 0.
+        gate = evaluate_gate(metrics, GateConfig(), 0)
+        self.assertEqual(gate["verdict"], "CONDITIONAL")
+        g2 = next(r for r in gate["rules"] if r["rule_id"] == "G2")
+        self.assertEqual(g2["outcome"], "warn")
+        self.assertIn("weird", g2["reason"])
+        self.assertIn("capped below READY", g2["reason"])
 
     def test_missing_header_column_is_fatal(self):
         path = write(self.tmp, "defects.csv", "id,title\nD1,x\n")

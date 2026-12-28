@@ -195,7 +195,9 @@ def render_html(report: dict) -> str:
         ("Flaky tests", str(len(metrics["flaky_tests"]))),
         ("Requirement coverage", _pct(coverage) if metrics["traceability"] else "no data"),
         ("Open critical / high",
-         f"{defects.get('open_critical', '—')} / {defects.get('open_high', '—')}"
+         (f"{defects.get('open_critical', '—')} / {defects.get('open_high', '—')}"
+          + (f" (+{defects['open_unknown_severity']} unknown severity)"
+             if defects.get("open_unknown_severity") else ""))
          if metrics["defects"] else "no data"),
     ]
     parts.append('<section aria-label="Headline metrics"><div class="cards">')
@@ -266,9 +268,14 @@ def render_html(report: dict) -> str:
         parts.append("<p>No defects file was supplied.</p>")
     else:
         d = metrics["defects"]
+        unknown = d.get("open_unknown_severity", 0)
         parts.append(
             f"<p>{_e(d['total'])} defect(s) supplied; {_e(d['open_total'])} open "
-            f"({_e(d['open_critical'])} critical, {_e(d['open_high'])} high). "
+            f"({_e(d['open_critical'])} critical, {_e(d['open_high'])} high"
+            + (f", {_e(unknown)} with unrecognised severity "
+               f"({', '.join(_e(s) for s in d.get('open_unknown_severities', []))})"
+               if unknown else "")
+            + "). "
             "By severity: " + _e(", ".join(f"{k} {v}" for k, v in d["by_severity"].items()))
             + ". By status: " + _e(", ".join(f"{k} {v}" for k, v in d["by_status"].items()))
             + ".</p>"
@@ -277,7 +284,9 @@ def render_html(report: dict) -> str:
             parts.append(_table(
                 "Open defects, most severe first.",
                 ["ID", "Title", "Severity", "Status", "Requirement"],
-                [[f"<code>{_e(x['defect_id'])}</code>", _e(x["title"]), _e(x["severity"]),
+                [[f"<code>{_e(x['defect_id'])}</code>", _e(x["title"]),
+                  _e(x["severity"] + (f" (supplied: {x['severity_raw']})"
+                                      if x.get("severity_raw") else "")),
                   _e(x["status"]), _e(x["requirement_id"] or "—")]
                  for x in d["open_defects"]],
             ))
@@ -308,7 +317,8 @@ def render_html(report: dict) -> str:
     if report["input_errors"]:
         parts.append(_table(
             "Row/element-level problems collected during ingestion. "
-            "Affected evidence was skipped, never guessed.",
+            "Affected rows were skipped, except defects with unrecognised "
+            "severity, kept as 'unknown' and gated — never guessed.",
             ["Source", "Location", "Problem"],
             [[f"<code>{_e(p['source'])}</code>", _e(p["location"]), _e(p["message"])]
              for p in report["input_errors"]],
